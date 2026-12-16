@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (on `main` since 2026-12-16)
+## 0.5.0 — 2026-12-16
 - Agent: **instant commands** (German and English) run without a model: scroll, page up/down, tabs, zoom, undo,
   key presses, click at the pointer, typing, opening Start-menu apps, "again"; browser shortcuts only in a browser.
 - Agent: **element list** of the window it works in after every action (only windows the task is about), so it acts

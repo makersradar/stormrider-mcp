@@ -17,7 +17,7 @@ results and sees an image only when it asks for one. You stay in control: move t
 
 | Date | |
 |---|---|
-| 2026-12-16 | **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. *Unreleased, on `main`.* |
+| 2026-12-16 | **0.5.0** — **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. |
 | 2026-12-16 | **0.4.0** — `reflex_do` plans in one call, built-in agent with any model (OpenRouter, OpenAI, Gemini, Anthropic, Ollama), push-to-talk voice mode, MCP Registry. |
 | 2026-12-15 | **0.3.1 / 0.3.0** — first public release: local vision layer, 120 Hz mouse motor, safety layer, PyPI. |
 
