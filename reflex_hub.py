@@ -485,6 +485,7 @@ class Hub:
             return {"ok": False, "blocked": "wrong_window", "error": f"window check failed: {exc!r}; keys were not sent"}
         return None
 
+    _SELECT_ROLES = ("RadioButton", "ListItem", "TabItem", "TreeItem", "DataItem")
     _BACKGROUND_OK = ("click", "double_click", "type")
 
     @staticmethod
@@ -536,7 +537,10 @@ class Hub:
         ctrl = rec["ctrl"] if rec else None
         node = rec["node"] if rec else None
         if action in ("click", "double_click", "right_click"):
-            if ctrl is not None and action in ("click", "double_click") and body.get("x") is None:
+            # Foreground: items UIA can only "select" (tool radio buttons, list/tab items) get a real click,
+            # because apps such as Paint report Select as done and ignore it. Background mode keeps the pattern.
+            if (ctrl is not None and action in ("click", "double_click") and body.get("x") is None
+                    and (node or {}).get("role") not in self._SELECT_ROLES):
                 m = act.try_uia_click(ctrl, double=(action == "double_click"))
                 if m:
                     return {"ok": True, "method": "uia_" + m}

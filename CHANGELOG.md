@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (on `main` since 2026-12-16)
+- Find: when several UI elements share a name (Paint: the group "Pinsel", its caption and the brush tool), the UI-tree
+  layer picks the one you can operate, and the act goes to exactly that element's id.
+- Foreground clicks on items UI Automation can only "select" (radio buttons, list/tab/tree items) use a real click:
+  apps such as Paint report the selection as done and ignore it. Background mode still selects through UIA.
+- README: demo of Stormrider drawing its own logo in Paint (`docs/demo_logo.gif`).
+
 ## 0.5.0 — 2026-12-16
 - Agent: **instant commands** (German and English) run without a model: scroll, page up/down, tabs, zoom, undo,
   key presses, click at the pointer, typing, opening Start-menu apps, "again"; browser shortcuts only in a browser.

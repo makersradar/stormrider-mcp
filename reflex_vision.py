@@ -322,6 +322,10 @@ def status() -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------ public API
+_PASSIVE_ROLES = {"Group", "Text", "Pane", "Custom", "Image", "ToolBar", "StatusBar", "TitleBar", "Header",
+                  "Separator", "Window", "Document"}
+
+
 def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]] = None,
          use: str = "uia,ocr,vlm", ocr_cache: Optional[Dict[str, Any]] = None,
          mode: str = "precise", profile: Optional[str] = None) -> Dict[str, Any]:
@@ -336,11 +340,14 @@ def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]]
     q = _norm(query)
 
     if "uia" in layers and uia_nodes:
-        best, bs = None, 0.0
+        # Equal names are common (Paint: group "Pinsel", its caption "Pinsel" and the tool "Pinsel"):
+        # on a tie prefer the element you can operate over a container or a label.
+        best, bs, br = None, 0.0, -1
         for n in uia_nodes:
             s = difflib.SequenceMatcher(None, q, _norm(n.get("name", ""))).ratio()
-            if s > bs:
-                best, bs = n, s
+            r = 0 if n.get("role") in _PASSIVE_ROLES else 1
+            if s > bs or (s == bs and r > br):
+                best, bs, br = n, s, r
         if best and bs >= 0.9:
             return _result(best["bbox"], bs, "uia", t0, role=best.get("role"), name=best.get("name"))
 

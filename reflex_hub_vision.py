@@ -266,7 +266,10 @@ class HubVision:
                 vp = res["detail"]["vlm_point"]
                 res["detail"]["vlm_point"] = [vp[0] + origin[0], vp[1] + origin[1]]
             if res.get("source") == "uia":
-                res["detail"]["id"] = next((n.get("id") for n in uia or [] if n["name"] == res["detail"].get("name")), None)
+                d = res["detail"]  # the very node find chose (same name can repeat: group, caption, button)
+                res["detail"]["id"] = next((n.get("id") for n in uia or [] if n["name"] == d.get("name")
+                                            and n.get("role") == d.get("role") and n["bbox"] == [bx, by, bw, bh]),
+                                           None)
         res.update(info)
         res["total_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         self.hub.event("find", f"{query[:40]} → {res.get('source', 'miss')} {res.get('conf', '')} · {res['total_ms']} ms")

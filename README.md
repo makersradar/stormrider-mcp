@@ -13,6 +13,13 @@ results and sees an image only when it asks for one. You stay in control: move t
 > An open-source alternative to OpenAI Skydive (ChatGPT's live computer use) for Windows — free, MIT, any model,
 > and an engine every agent can plug into.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/makersradar/stormrider-mcp/main/docs/demo_logo.gif" width="80%" alt="Stormrider draws its own logo in Windows Paint: opens Paint, draws the winged bolt, fills it and adds sparks">
+</p>
+<p align="center"><sub>Stormrider draws its own logo in Paint in 24 s, real time and unedited: it opens Paint, finds the
+tools and colours by name in the UI tree, draws every stroke with the 120 Hz motor, fills and adds sparks — no vision
+model involved.</sub></p>
+
 ## What's new
 
 | Date | |
