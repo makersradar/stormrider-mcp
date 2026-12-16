@@ -1,0 +1,193 @@
+{
+ "summary": {
+  "model": "maternion/mai-ui:2b-Q4_K_M",
+  "cpu": true,
+  "profile": "eco",
+  "side": 1024,
+  "mode": "fast",
+  "n": 24,
+  "accuracy": 0.708,
+  "median_ms": 586,
+  "p90_ms": 5513,
+  "vlm_passes": 19,
+  "ocr_answers": 5,
+  "by_scene": {
+   "notepad": "1/4",
+   "paint": "2/4",
+   "explorer": "3/4",
+   "calculator": "4/4",
+   "browser": "4/4",
+   "filedialog": "3/4"
+  }
+ },
+ "rows": [
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 5922.7,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 355.4,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 593.8,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 326.1,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 6184.2,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 564.0,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 605.4,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm",
+   "ms": 610.3,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 5495.4,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm",
+   "ms": 606.4,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 2.8,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "source": "ocr",
+   "ms": 2.4,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 620.0,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 363.6,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 586.2,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 583.6,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 5513.2,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 0.8,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 605.6,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.6,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.7,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 5525.1,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 584.5,
+   "vlm_passes": 1
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 586.8,
+   "vlm_passes": 1
+  }
+ ]
+}

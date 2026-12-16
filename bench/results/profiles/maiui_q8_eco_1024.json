@@ -1,0 +1,654 @@
+{
+ "summary": {
+  "model": "maternion/mai-ui:2b",
+  "profile": "eco",
+  "side": 1024,
+  "mode": "precise",
+  "n": 90,
+  "accuracy": 0.789,
+  "median_ms": 342,
+  "p90_ms": 434,
+  "vlm_passes": 138,
+  "ocr_answers": 21,
+  "by_scene": {
+   "notepad": "13/15",
+   "paint": "10/15",
+   "explorer": "12/15",
+   "calculator": "12/15",
+   "browser": "12/15",
+   "filedialog": "12/15"
+  }
+ },
+ "rows": [
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 811.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 299.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 409.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "source": "ocr",
+   "ms": 0.5,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 410.0,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 411.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 432.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 414.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 413.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 334.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 300.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 325.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 397.0,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 413.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 421.8,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 511.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 412.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 344.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 449.5,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 325.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 424.0,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 413.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 438.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 428.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 423.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 412.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 396.5,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 428.0,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 434.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 446.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 530.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 345.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 344.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 364.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 404.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.8,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 2.0,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 2.9,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.9,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 2.0,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 340.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 2.1,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.9,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 321.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "source": "ocr",
+   "ms": 1.7,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 310.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 302.8,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 342.9,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 319.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "source": "ocr",
+   "ms": 0.2,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 426.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 332.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 300.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 437.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 468.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 339.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 307.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 393.1,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 433.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 326.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 424.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 297.6,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 287.5,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 0.6,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 296.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 0.8,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 301.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 309.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 411.8,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 304.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 0.9,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 0.8,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 424.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 417.2,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.4,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.3,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 453.4,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 320.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 359.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.4,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 431.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 371.7,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.4,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 331.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.2,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.2,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "ocr",
+   "ms": 1.0,
+   "vlm_passes": 0
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 431.3,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "source": "vlm+det",
+   "ms": 370.8,
+   "vlm_passes": 2
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "source": "vlm+det",
+   "ms": 311.6,
+   "vlm_passes": 2
+  }
+ ]
+}

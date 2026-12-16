@@ -46,6 +46,21 @@ DETECTOR = Path(os.environ.get("REFLEX_DETECTOR") or next(
     (p for p in (HERE / _DET_REL, Path(os.environ.get("LOCALAPPDATA", "")) / "stormrider-mcp" / _DET_REL) if p.is_file()),
     HERE / _DET_REL))
 
+
+
+def _has_nvidia() -> bool:
+    import shutil
+    return bool(shutil.which("nvidia-smi"))
+
+
+# Hardware profile. performance: the VLM starts in parallel with OCR (lowest latency, wastes GPU work when OCR
+# already found the target). eco: strictly one layer after another (UIA -> OCR -> VLM), the VLM unloads after
+# 5 minutes. Default: performance with an NVIDIA GPU, eco otherwise. REFLEX_PROFILE=eco|performance overrides.
+PROFILE = (os.environ.get("REFLEX_PROFILE") or "auto").lower()
+if PROFILE not in ("eco", "performance"):
+    PROFILE = "performance" if _has_nvidia() else "eco"
+KEEP_ALIVE = os.environ.get("REFLEX_VLM_KEEP_ALIVE") or ("30m" if PROFILE == "performance" else "5m")
+
 _POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="reflex-vision")
 _LOCK = threading.Lock()
 
@@ -229,14 +244,17 @@ def _b64(img: Image.Image, max_side: Optional[int]) -> str:
 
 
 class Vlm:
-    def __init__(self, model: str = VLM_MODEL, base: str = OLLAMA, max_side: Optional[int] = 1280):
-        self.model, self.base, self.max_side = model, base, max_side
+    def __init__(self, model: str = VLM_MODEL, base: str = OLLAMA, max_side: Optional[int] = None):
+        self.model, self.base = model, base
+        self.max_side = max_side or int(os.environ.get("REFLEX_VLM_SIDE", 1280))
         self.zoom_side = int(os.environ.get("REFLEX_ZOOM_SIDE", 768))
 
     def chat(self, messages, num_predict=64, timeout=30.0) -> Dict[str, Any]:
-        body = {"model": self.model, "messages": messages, "stream": False, "keep_alive": "30m", "think": False,
+        body = {"model": self.model, "messages": messages, "stream": False, "keep_alive": KEEP_ALIVE, "think": False,
                 "options": {"temperature": 0, "top_p": 1.0, "seed": 42, "num_predict": num_predict,
                             "num_ctx": int(os.environ.get("REFLEX_VLM_CTX", "8192"))}}  # Ollama may default to 128k = 17 GB VRAM
+        if os.environ.get("REFLEX_VLM_CPU") == "1":
+            body["options"]["num_gpu"] = 0  # run the VLM on the CPU only (no GPU / to measure weak machines)
         req = urllib.request.Request(self.base + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
         r = json.load(urllib.request.urlopen(req, timeout=timeout))
@@ -299,13 +317,14 @@ def status() -> Dict[str, Any]:
     if det:
         out["det_provider"] = det.provider
     out["vlm_model"] = VLM_MODEL
+    out["profile"] = PROFILE
     return out
 
 
 # ------------------------------------------------------------------ public API
 def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]] = None,
          use: str = "uia,ocr,vlm", ocr_cache: Optional[Dict[str, Any]] = None,
-         mode: str = "precise") -> Dict[str, Any]:
+         mode: str = "precise", profile: Optional[str] = None) -> Dict[str, Any]:
     """Locate a UI element/text/object described by `query` in `img`.
 
     uia_nodes: optional [{"name", "role", "bbox"}] in image coordinates (from reflex_tree), checked first.
@@ -325,20 +344,28 @@ def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]]
         if best and bs >= 0.9:
             return _result(best["bbox"], bs, "uia", t0, role=best.get("role"), name=best.get("name"))
 
-    # start the slow layer right away so it overlaps with OCR
+    parallel = (profile or PROFILE) == "performance"
     vlm_f = det_f = None
-    if "vlm" in layers and engine("vlm"):
-        vlm_f = _POOL.submit(engine("vlm").point, img, query)
-        if engine("det"):
-            det_f = _POOL.submit(engine("det"), img)
+
+    def start_vlm():
+        nonlocal vlm_f, det_f
+        if "vlm" in layers and engine("vlm"):
+            vlm_f = _POOL.submit(engine("vlm").point, img, query)
+            if engine("det"):
+                det_f = _POOL.submit(engine("det"), img)
+
+    if parallel:  # performance: the slow layer overlaps with OCR (its result is dropped if OCR finds the target)
+        start_vlm()
 
     ocr = None
     if "ocr" in layers and engine("ocr"):
         ocr = ocr_cache if ocr_cache is not None else engine("ocr")(img)
         bbox, s = ocr_match(ocr, query)
         if bbox:
-            # the VLM keeps running in the pool; its result is simply dropped
             return _result(bbox, s, "ocr", t0, text_score=round(s, 3))
+
+    if not parallel:  # eco: the VLM only runs when UIA and OCR found nothing
+        start_vlm()
 
     if vlm_f:
         try:
