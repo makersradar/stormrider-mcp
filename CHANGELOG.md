@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Hardware profiles: `REFLEX_PROFILE=eco|performance` (auto: performance with an NVIDIA GPU). eco runs the vision
+  model only when UI Automation and OCR found nothing and unloads it after 5 min; same accuracy on the 90-target
+  bench, 21 fewer model passes. `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`, `REFLEX_VLM_CPU=1` (measure CPU-only).
+- `reflex_act action=launch app=…` starts an app in one call; `path` draws several `strokes` in one call and maps
+  0..1 coordinates onto a target (e.g. the Paint canvas).
+- Widget: never freezes (hub polling off the UI thread), closes with its hub, right-click closes it.
+- Agent typing guard: app names count ("Firefox" unlocks "… — Mozilla Firefox"), the whole conversation counts,
+  windows the agent launched count.
+- Tests: `tests/` (no desktop, hub or models needed) and a CI workflow on Windows for every push and PR.
+- Benchmarks: `bench/profile_bench.py` (accuracy, latency, model passes per setting), `bench/goclick_bench.py`.
 - Voice mode: natural local voice with Qwen3-TTS (`stormrider setup --tts qwen`, NVIDIA GPU; own environment,
   streamed, first audio ~0.2 s, VRAM capped at 3 GB); `--tts`, `--voice`; Windows voice stays the fallback.
 - Voice mode: `--mic` picks the microphone (name or index, `--mic list`).

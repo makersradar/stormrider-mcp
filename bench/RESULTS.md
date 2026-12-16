@@ -129,3 +129,30 @@ MCP protocol check with the official MCP Python SDK client (`bench/sdk_client.py
 (protocol 2025-06-18, server instructions), 12 tools listed, `reflex_control`/`reflex_state`/`reflex_read` text
 results, `reflex_look` image + text block — all without errors. `bench/claude_mcp.py` (Claude Code headless as the
 client) needs a logged-in `claude` CLI.
+
+
+## Hardware profiles and small models (2026-12-16)
+
+90 saved targets (6 scenes × 15, vision only, UIA off, OCR first), `bench/profile_bench.py` and
+`bench/goclick_bench.py`. Dev box: RTX 4090, Ryzen 9 7950X3D (16 cores). Raw rows in `results/profiles/`.
+
+| Setting | Accuracy | Median per find | VLM passes | Loaded size |
+|---|---|---|---|---|
+| mai-ui 2B Q8, performance (VLM parallel to OCR), 1280 px | 77.8 % | 408 ms | 159 | 3.3 GB VRAM |
+| mai-ui 2B Q8, **eco** (VLM only when OCR misses), 1280 px | 77.8 % | 325 ms | 138 | 3.3 GB VRAM |
+| mai-ui 2B Q8, eco, 1024 px | 78.9 % | 342 ms | 138 | 3.3 GB VRAM |
+| mai-ui 2B **Q4_K_M**, eco, 1024 px | 75.6 % | 398 ms | 138 | 2.5 GB VRAM |
+| mai-ui 2B Q4_K_M, eco, **CPU only**, fast mode (24 targets) | 70.8 % | ~5.5 s new screen, 0.4–0.6 s same screen | – | 2.6 GB RAM |
+| GoClick-Base 0.27B (Florence-2), CPU, German labels | 40.0 % | 775 ms | – | ~1.1 GB RAM |
+| GoClick-Base, CPU, English labels | 40.0 % | 949 ms | – | ~1.1 GB RAM |
+| GoClick-Base, CPU, English labels + zoom pass | 44.4 % | 1.9 s | – | ~1.1 GB RAM |
+| GoClick-Large 0.83B, CPU, English labels | 36.7 % | 3.0 s | – | ~3.3 GB RAM |
+
+- **eco costs nothing**: same hits, fewer model passes, and on this GPU even lower latency (no contention).
+- **1024 px** is as accurate as 1280 px here; **Q4** saves 0.7 GB for −3 points.
+- **CPU only** works but a new screen costs ~5.5 s per find on a fast 16-core CPU; Ollama reuses the image
+  when the screen did not change.
+- **GoClick** (MIT, published ScreenSpot-v2 75–81 %) is fast on a CPU but reaches only 37–44 % on these Windows
+  desktop scenes: it understands English labels only (German labels mostly miss) and sees the whole screen at
+  768×768. Not a replacement for mai-ui here. English labels were machine-translated locally, which adds some
+  noise.

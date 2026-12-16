@@ -92,7 +92,15 @@ Add it to your agent:
 The first tool call starts the hub (one process per machine, shared by all agents). Without the vision extras the
 tree/act/look tools still work and `reflex_find` & co. report `vision unavailable`.
 Knobs: `REFLEX_HUB_PYTHON`, `REFLEX_VLM_MODEL`, `REFLEX_OLLAMA`, `REFLEX_DETECTOR`, `REFLEX_MOTOR=0`,
-`REFLEX_VISION_WARMUP=0`.
+`REFLEX_VISION_WARMUP=0`, `REFLEX_PROFILE`, `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`.
+
+**Smaller machines.** `REFLEX_PROFILE=eco` (the default without an NVIDIA GPU) asks the vision model only when
+UI Automation and OCR found nothing, and lets Ollama unload it after 5 minutes; `performance` (default with an
+NVIDIA GPU) starts it in parallel with OCR. On 90 saved targets eco is exactly as accurate and ran 21 fewer
+vision-model passes. Less memory: `REFLEX_VLM_MODEL=maternion/mai-ui:2b-Q4_K_M` (2.5 GB instead of 3.3 GB
+loaded, 75.6 % instead of 78.9 % accuracy). Without any GPU the 2B model takes **~5.5 s for a new screen** on a
+16-core Ryzen 9 7950X3D (0.4–0.6 s when the screen did not change); expect more on an office CPU. Details:
+[bench/RESULTS.md](bench/RESULTS.md#hardware-profiles-and-small-models-2026-12-16).
 
 ## Talk to your PC: built-in agent + voice mode (work in progress)
 

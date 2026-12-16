@@ -1,0 +1,474 @@
+{
+ "summary": {
+  "model": "Base",
+  "params_m": 271,
+  "device": "cpu",
+  "zoom": false,
+  "threads": 16,
+  "load_s": 1.4,
+  "n": 90,
+  "accuracy": 0.4,
+  "median_ms": 775,
+  "p90_ms": 808,
+  "by_scene": {
+   "notepad": "5/15",
+   "paint": "1/15",
+   "explorer": "10/15",
+   "calculator": "2/15",
+   "browser": "7/15",
+   "filedialog": "11/15"
+  }
+ },
+ "rows": [
+  {
+   "scene": "notepad",
+   "ok": true,
+   "ms": 783.5
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 790.5
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 773.4
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 782.9
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 771.4
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "ms": 795.7
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 800.2
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 807.4
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 803.2
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 813.9
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "ms": 788.8
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "ms": 787.0
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 767.2
+  },
+  {
+   "scene": "notepad",
+   "ok": true,
+   "ms": 793.1
+  },
+  {
+   "scene": "notepad",
+   "ok": false,
+   "ms": 835.0
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 767.3
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 807.8
+  },
+  {
+   "scene": "paint",
+   "ok": true,
+   "ms": 729.8
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 785.9
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 790.1
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 789.0
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 725.5
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 789.4
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 769.3
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 768.5
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 816.4
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 736.9
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 772.4
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 801.1
+  },
+  {
+   "scene": "paint",
+   "ok": false,
+   "ms": 830.8
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 751.3
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 773.5
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "ms": 742.1
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "ms": 763.4
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 802.4
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 742.6
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 781.4
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 769.3
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 792.5
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 792.1
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "ms": 757.7
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "ms": 758.0
+  },
+  {
+   "scene": "explorer",
+   "ok": false,
+   "ms": 727.3
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 748.3
+  },
+  {
+   "scene": "explorer",
+   "ok": true,
+   "ms": 769.0
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 764.3
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 767.8
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 715.0
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 783.3
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 788.1
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 797.1
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 794.1
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "ms": 754.9
+  },
+  {
+   "scene": "calculator",
+   "ok": true,
+   "ms": 764.9
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 778.7
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 745.4
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 776.6
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 813.1
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 765.6
+  },
+  {
+   "scene": "calculator",
+   "ok": false,
+   "ms": 775.8
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 766.8
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 727.0
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 723.3
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 744.2
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 767.1
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 758.2
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 827.2
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 792.4
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 807.6
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 754.2
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 783.6
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 752.2
+  },
+  {
+   "scene": "browser",
+   "ok": false,
+   "ms": 774.6
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 727.5
+  },
+  {
+   "scene": "browser",
+   "ok": true,
+   "ms": 793.1
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 808.0
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "ms": 822.0
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "ms": 787.5
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "ms": 806.1
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 789.1
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 783.5
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 765.6
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 768.8
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 776.1
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 758.8
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 762.8
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 732.3
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 754.5
+  },
+  {
+   "scene": "filedialog",
+   "ok": true,
+   "ms": 748.7
+  },
+  {
+   "scene": "filedialog",
+   "ok": false,
+   "ms": 819.8
+  }
+ ]
+}
