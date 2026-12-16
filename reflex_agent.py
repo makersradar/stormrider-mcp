@@ -244,6 +244,8 @@ class Agent:
     # ---------------------------------------------------------------- instant commands (no model)
     def _run_instant(self, task: str, inst: "reflex_instant.Instant", t0: float) -> Dict[str, Any]:
         for body in inst.steps:
+            if body.get("action") == "scroll" and body.get("x") is None:
+                body = dict(body, **reflex_instant.scroll_point())  # the window in front, not whatever is under the mouse
             self.on_event("tool", {"name": "reflex_act", "args": body, "instant": True})
             res = reflex_mcp.call_tool("reflex_act", body)
             self._remember("reflex_act", body, res)

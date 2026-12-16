@@ -15,6 +15,8 @@
 - Reading a window that another window covers renders that window itself (PrintWindow) instead of photographing
   the screen (which showed the covering window); refused (`window_covered`) if the app cannot render off-screen.
 - Element lists for the model rank content and inputs first and replace the Windows user name with `<user>`.
+- Instant "scroll" scrolls the window in front (at the pointer if it is over that window, else its centre), not
+  whatever window happens to be under the mouse.
 - Hardware profiles: `REFLEX_PROFILE=eco|performance` (auto: performance with an NVIDIA GPU). eco runs the vision
   model only when UI Automation and OCR found nothing and unloads it after 5 min; same accuracy on the 90-target
   bench, 21 fewer model passes. `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`, `REFLEX_VLM_CPU=1` (measure CPU-only).

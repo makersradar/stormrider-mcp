@@ -394,3 +394,28 @@ def warm_apps() -> None:
     """Fill the Start-menu cache in the background (Get-StartApps takes ~1 s)."""
     import threading
     threading.Thread(target=start_menu_apps, daemon=True).start()
+
+
+def scroll_point() -> Dict[str, int]:
+    """Where an instant scroll goes: the pointer if it is over the foreground window (nothing moves), else the centre
+    of the foreground window (the wheel scrolls the window under the mouse, which could be another app). {} = as is."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u32 = ctypes.windll.user32
+        u32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+        root = lambda h: int(u32.GetAncestor(ctypes.c_void_p(h), 2) or h)
+        fg = root(int(u32.GetForegroundWindow() or 0))
+        if not fg:
+            return {}
+        p = wintypes.POINT()
+        u32.GetCursorPos(ctypes.byref(p))
+        under = int(u32.WindowFromPoint(p) or 0)
+        if under and root(under) == fg:
+            return {}
+        r = wintypes.RECT()
+        if not u32.GetWindowRect(ctypes.c_void_p(fg), ctypes.byref(r)) or r.right - r.left < 20:
+            return {}
+        return {"x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2}
+    except Exception:
+        return {}
