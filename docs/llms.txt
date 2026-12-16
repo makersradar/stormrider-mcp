@@ -6,6 +6,7 @@ Website: https://makersradar.github.io/stormrider-mcp/
 Repository: https://github.com/makersradar/stormrider-mcp
 Package: https://pypi.org/project/stormrider-mcp/ (MCP Registry name: io.github.makersradar/stormrider-mcp)
 License: MIT
+Directory listing: https://glama.ai/mcp/servers/makersradar/stormrider-mcp
 
 ## Facts
 
