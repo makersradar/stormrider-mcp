@@ -1,15 +1,27 @@
 <!-- mcp-name: io.github.makersradar/stormrider-mcp -->
 <p align="center"><img src="https://raw.githubusercontent.com/makersradar/stormrider-mcp/main/docs/brand/social-preview.png" alt="Stormrider: real-time eyes and hands for AI agents" width="100%"></p>
 
-# Stormrider — real-time eyes and hands for AI agents
+# Stormrider — open-source OpenAI Skydive alternative for Windows
 
-**Open-source, local computer use for any MCP agent.** Stormrider lets Claude Code, Cursor, Codex, Gemini CLI or
-any other MCP client **see your desktop, find anything by description, move the mouse like a human and verify the
-result — in real time, in any Windows app, with all screen vision running locally.** The agent gets compact text
-results and sees an image only when it asks for one. You stay in control: move the
-mouse to take over, press **Esc Esc** to stop.
+**Real-time computer use for any AI agent, on Windows, with local vision.** Stormrider is an MCP server and local hub
+that lets Claude Code, Cursor, Codex, Gemini CLI or any other MCP client — or its own built-in voice agent —
+**see your desktop, find any button by description, move the mouse like a human and verify the result, in any
+Windows app.** Screen vision (UI Automation, OCR, a 2B GUI model) runs on your PC; the agent gets compact text
+results and sees an image only when it asks for one. You stay in control: move the mouse to take over, press
+**Esc Esc** to stop — or let it work in **background mode** without touching your mouse at all.
 
-> An open alternative to ChatGPT Skydive-style live computer use — but as an engine any agent can plug into.
+> An open-source alternative to OpenAI Skydive (ChatGPT's live computer use) for Windows — free, MIT, any model,
+> and an engine every agent can plug into.
+
+## What's new
+
+| Date | |
+|---|---|
+| 2026-12-16 | **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. *Unreleased, on `main`.* |
+| 2026-12-16 | **0.4.0** — `reflex_do` plans in one call, built-in agent with any model (OpenRouter, OpenAI, Gemini, Anthropic, Ollama), push-to-talk voice mode, MCP Registry. |
+| 2026-12-15 | **0.3.1 / 0.3.0** — first public release: local vision layer, 120 Hz mouse motor, safety layer, PyPI. |
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/makersradar/stormrider-mcp/main/docs/demo_calculator.gif" width="48%" alt="Claude Code computes 23 × 47 in the Windows Calculator through Stormrider">
@@ -140,13 +152,17 @@ Mail an Anna") goes to the model as before. In voice mode these are not read alo
 **Element list.** After each action the agent gets the numbered UI elements of the window it works in
 (`e12 Button "Sieben"`) and acts by id instead of searching the screen. Each id is checked right before acting; if
 the element changed or is gone the hub refuses (`stale_target`). Lists are read only from windows the task names or
-the agent opened, never from other windows (`REFLEX_AGENT_ELEMENTS=0` turns them off).
+the agent opened, never from other windows, and your Windows user name is replaced by `<user>`
+(`REFLEX_AGENT_ELEMENTS=0` turns them off).
 
 **Background mode.** `stormrider agent … --background` (or `REFLEX_BACKGROUND=1`, or `background: true` per
 `reflex_act` / `reflex_do` call) never touches your mouse or keyboard: it clicks and types only through UI Automation,
 so you keep working in other windows while it works, and refuses whatever would need the real mouse
-(`needs_foreground`). Esc Esc still stops it. Measured: 25 × 4 in the Windows Calculator while the user kept
-working, pointer and foreground window untouched; a click by id takes ~25 ms.
+(`needs_foreground`). Esc Esc still stops it. Reading and checks look at the agent's window, not yours: a window
+that is covered is rendered by itself (PrintWindow), never photographed from the screen. Tested: 25 × 4 in the
+Windows Calculator and opening folders in File Explorer while the user kept working, pointer and foreground window
+untouched; a click by id takes ~25 ms. Limits: list items select on click and open on double click; keys such as
+Enter need the foreground, so e.g. loading a typed URL in a browser is refused in background mode.
 
 ### Using OpenRouter (one key, many models)
 
@@ -378,6 +394,37 @@ synthetic frames; changed-region look crop verified (320×216 crop).
   blacked out before any model sees them.
 - Frames live in memory (ring of 3); files only on explicit `save_path`. Password fields are masked in tree and
   blacked out in look images.
+
+## Stormrider compared
+
+| | Stormrider | OpenAI Skydive | Freefall |
+|---|---|---|---|
+| Platform | **Windows 10/11** | macOS | macOS (Windows and Linux in preview) |
+| Open source | yes, MIT | no | yes, MIT |
+| Models | any (OpenRouter, OpenAI, Gemini, Anthropic, Ollama, LM Studio) or any MCP client | OpenAI only | any |
+| Finding buttons on screen | **locally**: UI Automation, OCR, 2B GUI model | in the cloud | your chosen model, or an optional pointer server |
+| Use from Claude Code, Cursor, Codex | **MCP-first** (13 tools, MCP Registry) | no | MCP server |
+| Voice | push-to-talk, local speech recognition, local voice | yes | yes |
+| Price | free, you pay only your model (or nothing with Ollama) | ChatGPT Pro | free, you pay your model |
+
+As of December 2026, from the projects' own pages.
+
+## FAQ
+
+**Is there an open-source OpenAI Skydive alternative for Windows?** Yes — Stormrider runs natively on Windows 10/11
+and works with any model or MCP client.
+
+**Can Claude Code control my Windows desktop?** Yes: `claude mcp add stormrider -- uvx stormrider-mcp`, then ask
+Claude Code to do something in any app. The same works in Cursor, Codex CLI, Gemini CLI and Claude Desktop.
+
+**Does it need a GPU or a cloud API?** No. Without a GPU it uses UI Automation and OCR first and the vision model
+only when needed (`REFLEX_PROFILE=eco`); with Ollama the whole thing runs offline.
+
+**Can I talk to my PC?** Yes: `stormrider voice` — hold F9, speak, release. Simple commands like "scroll down" run
+instantly without any model.
+
+**Will it take over my mouse?** Only in the normal mode, and any real mouse movement pauses it. With
+`--background` it never touches your mouse or keyboard.
 
 ## Roadmap — come fly with us
 

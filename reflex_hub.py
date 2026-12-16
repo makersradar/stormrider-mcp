@@ -328,7 +328,7 @@ class Hub:
                 body = dict(body, points=rel(body.get("points") or []) if body.get("points") else None,
                             strokes=[rel(st) for st in body.get("strokes") or []] or None)
             elif (found.get("source") == "uia" and (found.get("detail") or {}).get("id")
-                  and action in ("click", "type")):  # a UI element: act through it (no mouse needed)
+                  and action in ("click", "double_click", "type")):  # a UI element: act through it (no mouse needed)
                 body = dict(body, id=found["detail"]["id"], label=body.get("label") or target)
             else:
                 body = dict(body, x=found["point"][0], y=found["point"][1], label=body.get("label") or target)
@@ -485,19 +485,20 @@ class Hub:
             return {"ok": False, "blocked": "wrong_window", "error": f"window check failed: {exc!r}; keys were not sent"}
         return None
 
-    _BACKGROUND_OK = ("click", "type")
+    _BACKGROUND_OK = ("click", "double_click", "type")
 
     @staticmethod
     def _run_background(act, action: str, rec, text) -> dict:
         """Background mode: UI Automation patterns only; the user's mouse and keyboard are never touched."""
         ctrl = rec["ctrl"]
-        m = act.try_uia_click(ctrl) if action == "click" else act.try_uia_set_value(ctrl, str(text or ""))
+        m = (act.try_uia_set_value(ctrl, str(text or "")) if action == "type"
+             else act.try_uia_click(ctrl, double=(action == "double_click")))
         if m:
             return {"ok": True, "method": "uia_" + m, "background": True}
         return {"ok": False, "blocked": "needs_foreground", "background": True,
                 "error": f"this {rec['node'].get('role')} offers no UI Automation "
-                         f"{'click' if action == 'click' else 'value'} pattern; it would need the real "
-                         f"{'mouse' if action == 'click' else 'keyboard'}. Nothing was done."}
+                         f"{'value' if action == 'type' else action.replace('_', ' ')} pattern; it would need the "
+                         f"real {'keyboard' if action == 'type' else 'mouse'}. Nothing was done."}
 
     @staticmethod
     def _coords(body, node):
@@ -535,8 +536,8 @@ class Hub:
         ctrl = rec["ctrl"] if rec else None
         node = rec["node"] if rec else None
         if action in ("click", "double_click", "right_click"):
-            if ctrl is not None and action == "click" and body.get("x") is None:
-                m = act.try_uia_click(ctrl)
+            if ctrl is not None and action in ("click", "double_click") and body.get("x") is None:
+                m = act.try_uia_click(ctrl, double=(action == "double_click"))
                 if m:
                     return {"ok": True, "method": "uia_" + m}
             x, y = self._coords(body, node)

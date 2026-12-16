@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Unreleased (on `main` since 2026-12-16)
 - Agent: **instant commands** (German and English) run without a model: scroll, page up/down, tabs, zoom, undo,
   key presses, click at the pointer, typing, opening Start-menu apps, "again"; browser shortcuts only in a browser.
 - Agent: **element list** of the window it works in after every action (only windows the task is about), so it acts
@@ -11,6 +11,10 @@
   `unknown_id`); a target found in the UI tree is clicked/typed through UI Automation instead of the mouse.
   `reflex_do` accepts ids as click steps (`{"click": "e12"}`).
 - UI Automation clicks no longer sleep 0.5 s each (25 ms instead of 505 ms per click).
+- List/tree items: a click by id selects, a double click opens (before, a click opened files right away).
+- Reading a window that another window covers renders that window itself (PrintWindow) instead of photographing
+  the screen (which showed the covering window); refused (`window_covered`) if the app cannot render off-screen.
+- Element lists for the model rank content and inputs first and replace the Windows user name with `<user>`.
 - Hardware profiles: `REFLEX_PROFILE=eco|performance` (auto: performance with an NVIDIA GPU). eco runs the vision
   model only when UI Automation and OCR found nothing and unloads it after 5 min; same accuracy on the 90-target
   bench, 21 fewer model passes. `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`, `REFLEX_VLM_CPU=1` (measure CPU-only).
@@ -26,7 +30,7 @@
 - Voice mode: `--mic` picks the microphone (name or index, `--mic list`).
 - README: OpenRouter example `anthropic/claude-haiku-5.5` (the old Gemini id no longer exists there).
 
-## 0.4.0
+## 0.4.0 — 2026-12-16
 
 ### New
 - **`reflex_do`**: run a whole plan in one tool call (`click`, `type`, `hotkey`, `scroll`, `wait_ms`, `check`, `read`,
@@ -51,10 +55,10 @@
   VRAM for the 2B model; now **3.2 GB**.
 - `reflex_check` matches number formatting to the screen (`1081` vs a German `1.081`).
 
-## 0.3.1
+## 0.3.1 — 2026-12-15
 - `stormrider setup`: one command for the local vision models (Ollama grounding model + OmniParser icon detector,
   exported to ONNX locally, never bundled).
 
-## 0.3.0
+## 0.3.0 — 2026-12-15
 - First public release: MCP server + local hub (UI tree, local OCR, 2B grounding model, icon detector, 120 Hz
   motor, safety layer), PyPI and the official MCP Registry.

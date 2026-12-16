@@ -96,3 +96,16 @@ def test_format_elements_lists_useful_elements_only():
     text = ra.format_elements(tree, "Rechner")
     assert text.splitlines() == ['Elements of "Rechner" (use with reflex_act id=…):', 'e5 Button "Sieben"',
                                  'e7 Edit "Suche" = "abc" (focused)', 'e8 Button "Gleich" (disabled)']
+
+
+def test_format_elements_puts_content_first_and_hides_the_user_name(monkeypatch):
+    monkeypatch.setenv("USERNAME", "maxmuster")
+    monkeypatch.setattr(ra.os.path, "expanduser", lambda p: r"C:\Users\maxmuster")
+    nodes = [{"id": f"e{i}", "role": "TreeItem", "name": f"Nav {i}", "enabled": True} for i in range(100)]
+    nodes += [{"id": "e500", "role": "ListItem", "name": "Unterordner", "enabled": True},
+              {"id": "e501", "role": "Edit", "name": "Adresse", "value": r"C:\Users\maxmuster\Fotos", "enabled": True},
+              {"id": "e502", "role": "Button", "name": "OneDrive - maxmuster", "enabled": True}]
+    text = ra.format_elements({"nodes": nodes}, "Fotos")
+    assert 'e500 ListItem "Unterordner"' in text and "e501" in text and "e502" in text
+    assert "maxmuster" not in text and '"<user>\\Fotos"' in text and "OneDrive - <user>" in text
+    assert "more (reflex_tree)" in text

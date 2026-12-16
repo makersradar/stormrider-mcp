@@ -27,7 +27,8 @@ MAX_RESULT_CHARS = 3500
 ELEMENT_ROLES = {"Button", "Edit", "ComboBox", "CheckBox", "RadioButton", "MenuItem", "ListItem", "TabItem",
                  "Hyperlink", "TreeItem", "SplitButton", "Slider", "Spinner", "DataItem", "Document", "Text",
                  "MenuBar", "Menu"}
-MAX_ELEMENTS = 70
+MAX_ELEMENTS = 80
+LOOK_TOOLS = {"reflex_read", "reflex_check", "reflex_describe", "reflex_find", "reflex_tree", "reflex_do"}
 ELEMENT_SLOW_MS = 1500  # a window whose tree takes longer than this gets no automatic list (huge web pages)
 
 SYSTEM = reflex_mcp.INSTRUCTIONS + (
@@ -43,6 +44,8 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "After actions you get the ELEMENTS of the window you work in (e.g. e12 Button \"Sieben\"): prefer "
     "reflex_act id='e12' (exact, fast, no mouse) or {\"click\": \"e12\"} in reflex_do; an id that changed is "
     "refused (stale_target) - then use the newer list. "
+    "In background mode the user keeps working in front: act only by element id, and give window='<title>' to "
+    "reflex_read / reflex_check. "
     "Typing and hotkeys go to whatever window is in front: before type/hotkey, make sure the right window is "
     "in front (reflex_state shows the foreground window; otherwise click into it or use focus_window). "
     "Never type into a window the task is not about. "
@@ -140,6 +143,7 @@ class Agent:
             reflex_instant.warm_apps()
         self.elements = env("REFLEX_AGENT_ELEMENTS", "1") if elements is None else bool(elements)
         self.background = env("REFLEX_BACKGROUND", "0") if background is None else bool(background)
+        self._work_hwnd = 0              # the window the agent works in (background mode: not the one in front)
         self._element_ids: set = set()   # ids the agent listed (only from windows it may work in)
         self._last_elements = ""
         self._slow_tree: set = set()     # hwnds whose tree is too slow for automatic lists
@@ -171,6 +175,7 @@ class Agent:
                                       {"role": "user", "content": first}]
         acted, verified, grounding = False, True, 0
         self._last_window = "foreground"
+        self._work_hwnd = getattr(self, "_work_hwnd", 0)
         for steps in range(1, self.max_steps + 1):
             try:
                 out = self.llm.chat(msgs, self.tools)
@@ -211,6 +216,9 @@ class Agent:
                 else:
                     if self.background and name in ("reflex_act", "reflex_do"):
                         args = dict(args, background=True)
+                    if (self.background and name in LOOK_TOOLS and self._work_hwnd
+                            and str(args.get("window") or "foreground").strip().lower() in ("foreground", "")):
+                        args = dict(args, window=str(self._work_hwnd))  # the user's window is in front, not ours
                     self.on_event("tool", {"name": name, "args": args})
                     refusal = self._typing_guard(name, args)
                     res = ({"content": [{"type": "text", "text": json.dumps(refusal, ensure_ascii=False)}], "isError": True}
@@ -273,6 +281,7 @@ class Agent:
                 hwnd, title = next(((h, t) for h, t in _visible_windows() if self._window_allowed(t, h)), (0, ""))
             if not hwnd or hwnd in self._slow_tree:
                 return ""
+            self._work_hwnd = hwnd
             r = reflex_client.tree(str(hwnd), max_depth=12, max_nodes=250)
         except Exception:
             return ""
@@ -296,7 +305,10 @@ class Agent:
         if not nums:
             return []
         try:
-            r = reflex_client.read(self._last_window)
+            win = self._last_window
+            if self.background and self._work_hwnd and win in ("foreground", ""):
+                win = str(self._work_hwnd)
+            r = reflex_client.read(win)
             screen = " ".join(ln.get("text", "") for ln in (r.get("lines") or []))
         except Exception:
             return []
@@ -381,10 +393,36 @@ class Agent:
         return res
 
 
+# what the model needs most comes first: content and inputs, then controls, then navigation/chrome
+_ROLE_RANK = {"ListItem": 0, "DataItem": 0, "Edit": 0, "Document": 0, "ComboBox": 1, "CheckBox": 1,
+              "RadioButton": 1, "TabItem": 1, "Hyperlink": 1, "Slider": 1, "Spinner": 1, "MenuItem": 2, "Button": 2,
+              "SplitButton": 2, "Text": 3, "TreeItem": 4, "Menu": 4, "MenuBar": 4}
+
+
+def _redactor():
+    """Replace the Windows user name and profile path with <user> (they show up in paths, titles, account names)."""
+    pats = []
+    home = os.path.expanduser("~")
+    user = os.environ.get("USERNAME") or os.path.basename(home)
+    for v in {home, home.replace("\\", "/")}:
+        if v and len(v) > 3:
+            pats.append(re.compile(re.escape(v), re.I))
+    if user and len(user) >= 3:
+        pats.append(re.compile(r"(?<![\w])" + re.escape(user) + r"(?![\w])", re.I))
+
+    def red(text: str) -> str:
+        for p in pats:
+            text = p.sub("<user>", text)
+        return text
+    return red
+
+
 def format_elements(tree: Dict[str, Any], title: str = "") -> str:
-    """'Elements of "Rechner" ...' + one line per useful element: 'e12 Button "Sieben"', values for edits."""
-    rows = []
-    for n in tree.get("nodes") or []:
+    """'Elements of "Rechner" ...' + one line per useful element: 'e12 Button "Sieben"', values for edits.
+    Content and inputs first, window chrome last; the user name and profile path are replaced by <user>."""
+    red = _redactor()
+    cand = []
+    for i, n in enumerate(tree.get("nodes") or []):
         role, name = n.get("role"), (n.get("name") or "").strip()
         if role not in ELEMENT_ROLES or (not name and role not in ("Edit", "Document", "ComboBox")):
             continue
@@ -397,14 +435,15 @@ def format_elements(tree: Dict[str, Any], title: str = "") -> str:
             row += " (disabled)"
         if n.get("focused"):
             row += " (focused)"
-        rows.append(row)
-        if len(rows) >= MAX_ELEMENTS:
-            rows.append("… (more: reflex_tree)")
-            break
-    if not rows:
+        cand.append((_ROLE_RANK.get(role, 3), i, red(row)))
+    if not cand:
         return ""
-    head = f'Elements of "{(title or (tree.get("window") or {}).get("title") or "")[:60]}" (use with reflex_act id=…):'
-    return head + "\n" + "\n".join(rows)
+    keep = sorted(sorted(cand)[:MAX_ELEMENTS], key=lambda c: c[1])  # the most useful ones, in screen order
+    rows = [c[2] for c in keep]
+    if len(cand) > MAX_ELEMENTS:
+        rows.append(f"… {len(cand) - MAX_ELEMENTS} more (reflex_tree)")
+    win = red((title or (tree.get("window") or {}).get("title") or "")[:60])
+    return f'Elements of "{win}" (use with reflex_act id=…):\n' + "\n".join(rows)
 
 
 def print_events(kind: str, data: Dict[str, Any]) -> None:

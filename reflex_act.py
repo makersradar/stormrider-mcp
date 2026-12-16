@@ -314,13 +314,23 @@ def foreground_title() -> str:
 # UIA patterns on a tree id
 # --------------------------------------------------------------------------
 
-def try_uia_click(ctrl) -> Optional[str]:
-    for getter, call, name in (
-        ("GetInvokePattern", "Invoke", "invoke"),
-        ("GetTogglePattern", "Toggle", "toggle"),
-        ("GetSelectionItemPattern", "Select", "select"),
-        ("GetExpandCollapsePattern", "Expand", "expand"),
-    ):
+_ITEM_ROLES = ("ListItemControl", "DataItemControl", "TreeItemControl")
+
+
+def try_uia_click(ctrl, double: bool = False) -> Optional[str]:
+    """Click through UI Automation. For list/tree items a click selects (like a mouse click) and a double click opens
+    (Invoke = the item's default action); for buttons, checkboxes etc. a click invokes/toggles."""
+    try:
+        item = (ctrl.ControlTypeName or "") in _ITEM_ROLES
+    except Exception:
+        item = False
+    invoke, toggle = ("GetInvokePattern", "Invoke", "invoke"), ("GetTogglePattern", "Toggle", "toggle")
+    select, expand = ("GetSelectionItemPattern", "Select", "select"), ("GetExpandCollapsePattern", "Expand", "expand")
+    if double:
+        order = (invoke,) if item else ()
+    else:
+        order = (select, toggle, expand) if item else (invoke, toggle, select, expand)
+    for getter, call, name in order:
         try:
             g = getattr(ctrl, getter, None)
             if g is None:

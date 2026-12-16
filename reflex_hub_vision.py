@@ -42,6 +42,61 @@ def window_rect(hwnd: int) -> Optional[Tuple[int, int, int, int]]:
     return r.left, r.top, r.right, r.bottom
 
 
+def _covered(hwnd: int, box) -> bool:
+    """True if another window lies over any of 9 sample points of the box (so a screen grab would show it)."""
+    ga = lambda h: int(user32.GetAncestor(ctypes.c_void_p(h), 2) or h)  # GA_ROOT
+    root = ga(hwnd)
+    l, t, r, b = box
+    for fx in (0.1, 0.5, 0.9):
+        for fy in (0.15, 0.5, 0.9):
+            pt = wintypes.POINT(int(l + (r - l) * fx), int(t + (b - t) * fy))
+            h = int(user32.WindowFromPoint(pt) or 0)
+            if h and ga(h) != root:
+                return True
+    return False
+
+
+def print_window(hwnd: int, box):
+    """The window's own pixels via PrintWindow(PW_RENDERFULLCONTENT), even if other windows cover it. PIL image of
+    `box` (screen px) or None when the window cannot render itself (then it is all black)."""
+    from PIL import Image
+    gdi = ctypes.windll.gdi32
+    wr = wintypes.RECT()
+    if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(wr)):
+        return None
+    w, h = wr.right - wr.left, wr.bottom - wr.top
+    if w < 8 or h < 8:
+        return None
+    hdc_screen = user32.GetDC(None)
+    hdc = gdi.CreateCompatibleDC(hdc_screen)
+    bmp = gdi.CreateCompatibleBitmap(hdc_screen, w, h)
+    old = gdi.SelectObject(hdc, bmp)
+    try:
+        if not user32.PrintWindow(ctypes.c_void_p(hwnd), hdc, 2):  # PW_RENDERFULLCONTENT
+            return None
+
+        class BMI(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+                        ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+                        ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+                        ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+        bmi = BMI(ctypes.sizeof(BMI), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        if not gdi.GetDIBits(hdc, bmp, 0, h, buf, ctypes.byref(bmi), 0):
+            return None
+        img = Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1)
+    finally:
+        gdi.SelectObject(hdc, old)
+        gdi.DeleteObject(bmp)
+        gdi.DeleteDC(hdc)
+        user32.ReleaseDC(None, hdc_screen)
+    if img.getbbox() is None:  # all black: the app cannot render off-screen
+        return None
+    l, t, r, b = box
+    return img.crop((l - wr.left, t - wr.top, r - wr.left, b - wr.top)).copy()
+
+
 def virtual_screen() -> Tuple[int, int, int, int]:
     x, y = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
     return x, y, x + user32.GetSystemMetrics(78), y + user32.GetSystemMetrics(79)
@@ -146,7 +201,19 @@ class HubVision:
                 box = window_rect(hwnd)
                 if not box:
                     return None, None, {"ok": False, "error": f"no rect for window {title!r}"}
-        img = ImageGrab.grab(bbox=box, all_screens=True).convert("RGB")
+        img = None
+        fg_root = int(user32.GetAncestor(ctypes.c_void_p(int(user32.GetForegroundWindow() or 0)), 2) or 0)
+        if hwnd and not region and int(user32.GetAncestor(ctypes.c_void_p(hwnd), 2) or hwnd) != fg_root \
+                and _covered(hwnd, box):
+            # another window (usually the user's, e.g. in background mode) lies over this one: a screen grab would
+            # show and send THAT window. Let the window render itself instead, or refuse.
+            img = print_window(hwnd, box)
+            if img is None:
+                return None, None, {"ok": False, "blocked": "window_covered",
+                                    "error": f"{title!r} is covered by another window and cannot render itself "
+                                             "off-screen; bring it to the front to read it"}
+        if img is None:
+            img = ImageGrab.grab(bbox=box, all_screens=True).convert("RGB")
         # black out password fields known from the last tree dump (screen px)
         with self.hub.lock:
             prects = list(self.hub.password_rects or [])

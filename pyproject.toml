@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stormrider-mcp"
 version = "0.4.0"
-description = "Real-time eyes and hands for AI agents on Windows: local vision + 120 Hz mouse control, as an MCP server and local hub. Open-source computer use with local vision."
+description = "Open-source OpenAI Skydive alternative for Windows: real-time computer use for any AI agent (MCP server) with local vision, voice control and a background mode that leaves your mouse alone."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,7 +21,9 @@ dependencies = [
     "winrt-Windows.Foundation.Collections; sys_platform == 'win32'",
 ]
 keywords = ["mcp", "mcp-server", "model-context-protocol", "computer-use", "desktop-automation", "ai-agents",
-            "vision-language-model", "ocr", "ui-automation", "windows", "claude-code", "ollama"]
+            "vision-language-model", "ocr", "ui-automation", "windows", "claude-code", "ollama",
+            "skydive-alternative", "openai-skydive", "voice-control", "voice-assistant", "windows-automation",
+            "gui-agent", "computer-use-agent", "cursor", "codex", "local-ai"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
