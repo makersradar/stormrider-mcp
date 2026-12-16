@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenAI Skydive alternative for Windows: Stormrider (Dec 2026)</title>
+<meta name="description" content="Looking for something like OpenAI Skydive on Windows? Stormrider is a free, open-source (MIT) agent for Windows 10/11: talk to your PC or let Claude Code, Cursor or Codex use your apps, with any model and local vision.">
+<link rel="canonical" href="https://makersradar.github.io/stormrider-mcp/openai-skydive-alternative-windows/">
+<link rel="icon" href="../brand/logo-64.png" type="image/png">
+<meta name="theme-color" content="#0c1918">
+<meta property="og:type" content="article">
+<meta property="og:title" content="An open-source OpenAI Skydive alternative for Windows">
+<meta property="og:description" content="Stormrider: real-time computer use on Windows 10/11 with any model, local vision and a voice agent. Free, MIT.">
+<meta property="og:url" content="https://makersradar.github.io/stormrider-mcp/openai-skydive-alternative-windows/">
+<meta property="og:image" content="https://makersradar.github.io/stormrider-mcp/brand/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "An open-source OpenAI Skydive alternative for Windows",
+  "dateModified": "2026-12-16",
+  "author": {"@type": "Organization", "name": "makersradar", "url": "https://github.com/makersradar"},
+  "about": {"@type": "SoftwareApplication", "name": "Stormrider", "operatingSystem": "Windows 10, Windows 11",
+            "url": "https://makersradar.github.io/stormrider-mcp/"}
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../brand/logo-64.png" alt="" width="34" height="34">Stormrider</a>
+    <nav aria-label="Main">
+      <a href="../#features">Features</a>
+      <a href="../#install">Install</a>
+      <a href="./" aria-current="page">Skydive alternative for Windows</a>
+      <a href="../what-leaves-your-pc/">Privacy</a>
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap hero">
+  <article class="prose">
+    <p class="eyebrow">Updated 16 December 2026</p>
+    <h1>An open-source <span class="hl">OpenAI Skydive</span> alternative for Windows</h1>
+    <p class="lead">OpenAI Skydive brought live computer use to ChatGPT: you ask, and it sees your screen and acts in your
+      apps. If you work on <strong>Windows</strong> and want the same idea as open source, with the model of your choice,
+      <strong>Stormrider</strong> is built for exactly that.</p>
+    <div class="cta">
+      <a class="btn primary" href="../#install">Install Stormrider</a>
+      <a class="btn ghost" href="https://github.com/makersradar/stormrider-mcp">View on GitHub</a>
+    </div>
+
+    <h2>What you get on Windows 10 and 11</h2>
+    <ul class="ticks">
+      <li><strong>Talk to your PC.</strong> <code>stormrider voice</code>: hold <kbd>F9</kbd>, say what you want, release. Speech recognition runs locally. Short commands like "scroll down", "next tab" or "open the calculator" run instantly, without any model.</li>
+      <li><strong>Or let your coding agent do it.</strong> Claude Code, Cursor, Codex CLI, Gemini CLI and Claude Desktop use Stormrider as an MCP server: one line of setup.</li>
+      <li><strong>Any model.</strong> OpenRouter, OpenAI, Gemini, Anthropic, or fully local with Ollama or LM Studio. You pay only your model, or nothing with a local one.</li>
+      <li><strong>Local vision.</strong> UI Automation, OCR and a small 2B GUI model find buttons on your PC. Your agent's model gets short text results and an image only when it asks.</li>
+      <li><strong>Keeps out of your way.</strong> Background mode works inside another window through UI Automation, so your mouse and keyboard stay yours.</li>
+      <li><strong>You stay in charge.</strong> Your own mouse movement pauses it, <kbd>Esc</kbd> <kbd>Esc</kbd> stops it, and it asks before sending, deleting, buying or paying.</li>
+    </ul>
+
+    <figure style="margin-top:30px">
+      <img class="demo" src="../demo_logo.gif" width="960" height="601" alt="Stormrider opens Windows Paint and draws its own logo." loading="lazy">
+      <figcaption>Real time, unedited: Stormrider draws its own logo in Windows Paint.</figcaption>
+    </figure>
+
+    <h2>Get started in two minutes</h2>
+    <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="c"># local vision models (optional, asks before each download)</span>
+uvx --from stormrider-mcp stormrider setup
+<span class="c"># use it from Claude Code ...</span>
+claude mcp add stormrider -- uvx stormrider-mcp
+<span class="c"># ... or talk to your PC with a local model</span>
+uvx --from "stormrider-mcp[voice]" stormrider voice --model ollama:qwen3-vl:4b-instruct</pre></div>
+    <p class="note">The built-in agent and voice mode are a preview and still changing. The MCP server is the most tested part.</p>
+
+    <h2>Questions</h2>
+    <details><summary>Is Stormrider free?</summary><p>Yes, MIT licensed. You pay only for the model you choose, or nothing with a local model through Ollama.</p></details>
+    <details><summary>Does it need a GPU?</summary><p>No. Without a GPU it uses UI Automation and OCR first and the vision model only when needed (the eco profile). On a CPU the 2B model takes a few seconds for a new screen.</p></details>
+    <details><summary>Which apps does it work with?</summary><p>Any Windows app. Apps with a good UI Automation tree (Explorer, Office, most Windows apps, browsers) are the fastest and most reliable; for apps that draw their own interface it falls back to OCR and the vision model.</p></details>
+    <details><summary>Is it safe to try?</summary><p>It acts only while the hub runs, pauses when you move the mouse, stops on Esc Esc, blacks out password fields and asks before risky clicks. Read <a href="../what-leaves-your-pc/">what leaves your PC</a>.</p></details>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Stormrider · MIT · by makersradar</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+      <a href="https://pypi.org/project/stormrider-mcp/">PyPI</a>
+      <a href="https://github.com/makersradar/stormrider-mcp/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="../what-leaves-your-pc/">Privacy</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.querySelectorAll(".copy").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var t = b.parentElement.querySelector("pre").innerText.split("\n").filter(function (l) { return l && l.charAt(0) !== "#"; }).join("\n");
+    navigator.clipboard.writeText(t).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+  });
+});
+</script>
+</body>
+</html>

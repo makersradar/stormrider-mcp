@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stormrider: open-source real-time computer use for Windows (MCP)</title>
+<meta name="description" content="Stormrider lets Claude Code, Cursor, Codex or any MCP agent, or its own voice agent, see and use your Windows desktop in real time. Local vision, instant commands, background mode. Free and open source (MIT).">
+<link rel="canonical" href="https://makersradar.github.io/stormrider-mcp/">
+<link rel="icon" href="brand/logo-64.png" type="image/png">
+<meta name="theme-color" content="#0c1918">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Stormrider: real-time computer use for Windows">
+<meta property="og:description" content="Open-source MCP server and voice agent that sees your desktop, finds any button and acts in real time. Local vision, MIT.">
+<meta property="og:url" content="https://makersradar.github.io/stormrider-mcp/">
+<meta property="og:image" content="https://makersradar.github.io/stormrider-mcp/brand/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Stormrider",
+  "alternateName": "stormrider-mcp",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "description": "Open-source MCP server, local hub and voice agent for real-time computer use on Windows: local vision (UI Automation, OCR, a 2B GUI model), a 120 Hz mouse motor, instant commands and a background mode.",
+  "url": "https://makersradar.github.io/stormrider-mcp/",
+  "downloadUrl": "https://pypi.org/project/stormrider-mcp/",
+  "codeRepository": "https://github.com/makersradar/stormrider-mcp",
+  "license": "https://opensource.org/licenses/MIT",
+  "softwareVersion": "0.5.0",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type": "Question", "name": "Is there an open-source alternative to OpenAI Skydive for Windows?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Yes. Stormrider runs natively on Windows 10 and 11, is MIT licensed and works with any model or MCP client."}},
+    {"@type": "Question", "name": "Can Claude Code control my Windows desktop?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Yes. Run: claude mcp add stormrider -- uvx stormrider-mcp. Then ask Claude Code to do something in any app. Cursor, Codex CLI, Gemini CLI and Claude Desktop work the same way."}},
+    {"@type": "Question", "name": "Does Stormrider need a GPU or a cloud API?",
+     "acceptedAnswer": {"@type": "Answer", "text": "No. Without a GPU it uses UI Automation and OCR first and the local vision model only when needed. With a local model through Ollama the whole setup runs offline."}},
+    {"@type": "Question", "name": "Will it take over my mouse?",
+     "acceptedAnswer": {"@type": "Answer", "text": "In normal mode any real mouse or keyboard input pauses it, and Esc Esc stops it. In background mode it never touches your mouse or keyboard."}}
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="brand/logo-64.png" alt="" width="34" height="34">Stormrider</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="openai-skydive-alternative-windows/">Skydive alternative for Windows</a>
+      <a href="what-leaves-your-pc/">Privacy</a>
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap hero">
+    <p class="eyebrow">Open source · Windows 10/11 · MIT</p>
+    <h1>Real-time computer use for <span class="hl">Windows</span>, for any AI agent.</h1>
+    <p class="lead">Stormrider lets <strong>Claude Code, Cursor, Codex, Gemini CLI</strong> or any MCP client, or its own
+      <strong>voice agent</strong>, see your desktop, find any button by description, move the mouse like a human and
+      check the result. The screen vision runs <strong>on your PC</strong>. You stay in control: move the mouse to take
+      over, press <kbd>Esc</kbd> <kbd>Esc</kbd> to stop.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Get started</a>
+      <a class="btn ghost" href="https://github.com/makersradar/stormrider-mcp">★ Star on GitHub</a>
+    </div>
+    <ul class="badges" aria-label="Facts">
+      <li>Free, MIT</li><li>Any model</li><li>Local vision</li><li>Background mode</li><li>Instant voice commands</li><li>On PyPI and the MCP Registry</li>
+    </ul>
+    <figure>
+      <img class="demo" src="demo_logo.gif" width="960" height="601" alt="Stormrider opens Windows Paint and draws its own logo: a winged lightning bolt, filled yellow and gold, with turquoise sparks.">
+      <figcaption>Stormrider draws its own logo in Paint in 24 s, real time and unedited: it finds tools and colours by
+        name in the UI tree and draws every stroke with its 120 Hz motor. No vision model involved.</figcaption>
+    </figure>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Eyes and hands, in a fast local loop</h2>
+      <p class="sub">Classic computer use sends a screenshot to a large cloud model for every step. Stormrider moves seeing
+        and acting onto your PC, so your agent's model only decides what to do.</p>
+      <div class="grid">
+        <div class="card"><div class="ico">◉</div><h3>See</h3><p>A change-gated screen watcher (10 fps, about 6 % of one core when idle), the Windows UI Automation tree and local OCR.</p></div>
+        <div class="card"><div class="ico">⌖</div><h3>Find anything by description</h3><p>"the gear icon top right": UI names first, then OCR, then a local 2B GUI model. 78 % on a 90-target benchmark across 6 app types, about 0.3 s.</p></div>
+        <div class="card"><div class="ico">➚</div><h3>Act like a human</h3><p>A 120 Hz motor in its own process: smooth moves, click, drag and draw. Your own mouse movement is noticed in about 7 ms.</p></div>
+        <div class="card"><div class="ico">✓</div><h3>Check the result</h3><p><code>reflex_check "a save dialog is open"</code>, read text, describe the screen. Results come back as text, images only when asked.</p></div>
+        <div class="card"><div class="ico">⚡</div><h3>Instant commands</h3><p>"scroll down", "next tab", "open the calculator" run in milliseconds with no model and no key, in English and German.</p></div>
+        <div class="card"><div class="ico">◐</div><h3>Background mode</h3><p>Clicks and types through UI Automation only. Your mouse and keyboard stay yours while it works in another window.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Works with the agent you already use</h2>
+      <p class="sub">One MCP server for every client, or the built-in agent with the model of your choice: OpenRouter, OpenAI,
+        Gemini, Anthropic, or local with Ollama or LM Studio.</p>
+      <div class="two">
+        <figure>
+          <img src="demo_calculator.gif" width="960" height="601" alt="Claude Code computes 23 times 47 in the Windows Calculator through Stormrider." loading="lazy">
+          <figcaption>Claude Code computes 23 × 47 = 1,081 in the Calculator in 11 s.</figcaption>
+        </figure>
+        <figure>
+          <img src="demo_paint.gif" width="960" height="601" alt="Claude Code draws a circle in Paint through Stormrider." loading="lazy">
+          <figcaption>Claude Code draws a circle in Paint in 20 s, most of it model thinking time.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Measured, not guessed</h2>
+      <p class="sub">The same agent, the same Notepad task, with and without Stormrider.</p>
+      <div class="table">
+        <table>
+          <thead><tr><th></th><th>Screenshot-based computer use</th><th>With Stormrider</th></tr></thead>
+          <tbody>
+            <tr><td>Seeing</td><td>a screenshot to a cloud model, every step</td><td>UI tree, OCR in ~50 ms, 2B vision model in ~0.3 s, locally</td></tr>
+            <tr><td>One click</td><td>screenshot, think, click, sleep, screenshot again</td><td>find, move, click, wait until the UI settles: ~0.5–1 s</td></tr>
+            <tr><td>Images to the model</td><td>almost every step</td><td>rarely, results come back as text</td></tr>
+            <tr><td>Notepad task</td><td>223–294 s, 23–28 images</td><td><strong>46–74 s, 1–2 images</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install in two lines</h2>
+      <p class="sub">Windows 10 or 11. Needs <a href="https://docs.astral.sh/uv/">uv</a>; the local vision models are optional
+        and need <a href="https://ollama.com/download">Ollama</a>. Setup asks before each download.</p>
+      <div class="cmd"><button class="copy" type="button">Copy</button><pre><span class="c"># local vision models (optional)</span>
+uvx --from stormrider-mcp stormrider setup
+<span class="c"># add it to Claude Code</span>
+claude mcp add stormrider -- uvx stormrider-mcp</pre></div>
+      <div class="table">
+        <table>
+          <thead><tr><th>Client</th><th>Setup</th></tr></thead>
+          <tbody>
+            <tr><td>Claude Code</td><td><code>claude mcp add stormrider -- uvx stormrider-mcp</code></td></tr>
+            <tr><td>Codex CLI</td><td><code>codex mcp add stormrider -- uvx stormrider-mcp</code></td></tr>
+            <tr><td>Claude Desktop, Cursor, VS Code, Gemini CLI</td><td><code>{"stormrider": {"command": "uvx", "args": ["stormrider-mcp"]}}</code> in <code>mcpServers</code></td></tr>
+            <tr><td>Voice, no MCP client</td><td><code>stormrider voice --model ollama:qwen3-vl:4b-instruct</code>, hold <kbd>F9</kbd> and speak</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sub" style="margin-top:18px">Full guide, all tools and options: <a href="https://github.com/makersradar/stormrider-mcp#quick-start-windows-1011">README on GitHub</a>.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Safety is built in, not bolted on</h2>
+      <ul class="ticks">
+        <li><strong>You take over any time.</strong> Any real mouse or keyboard input pauses the agent; <kbd>Esc</kbd> <kbd>Esc</kbd> stops it, and only you can lift that stop.</li>
+        <li><strong>It asks before risky clicks</strong> such as send, delete, buy or pay.</li>
+        <li><strong>Password fields are blacked out</strong> before any model sees the screen.</li>
+        <li><strong>Local by design.</strong> No cloud service, no API key and no telemetry needed. The hub listens on 127.0.0.1 only, with a per-user token. <a href="what-leaves-your-pc/">What leaves your PC</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details><summary>Is there an open-source alternative to OpenAI Skydive for Windows?</summary><p>Yes. Stormrider runs natively on Windows 10 and 11, is MIT licensed and works with any model or MCP client. <a href="openai-skydive-alternative-windows/">More</a></p></details>
+      <details><summary>Can Claude Code control my Windows desktop?</summary><p>Yes: <code>claude mcp add stormrider -- uvx stormrider-mcp</code>, then ask Claude Code to do something in any app. Cursor, Codex CLI, Gemini CLI and Claude Desktop work the same way.</p></details>
+      <details><summary>Does it need a GPU or a cloud API?</summary><p>No. Without a GPU it uses UI Automation and OCR first and the vision model only when needed. With a local model through Ollama the whole setup runs offline.</p></details>
+      <details><summary>Can I talk to my PC?</summary><p>Yes: <code>stormrider voice</code>, hold <kbd>F9</kbd>, speak, release. Speech recognition runs locally. Simple commands like "scroll down" run instantly without any model. Voice mode is still a preview.</p></details>
+      <details><summary>Will it take over my mouse?</summary><p>In normal mode any real mouse movement pauses it. With background mode it never touches your mouse or keyboard.</p></details>
+      <details><summary>Can I contribute?</summary><p>Please do. Issues tagged <em>good first issue</em> are a good start, see <a href="https://github.com/makersradar/stormrider-mcp/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Stormrider · MIT · by makersradar</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+      <a href="https://pypi.org/project/stormrider-mcp/">PyPI</a>
+      <a href="https://github.com/makersradar/stormrider-mcp/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="what-leaves-your-pc/">Privacy</a>
+      <a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.querySelectorAll(".copy").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var t = b.parentElement.querySelector("pre").innerText.split("\n").filter(function (l) { return l && l.charAt(0) !== "#"; }).join("\n");
+    navigator.clipboard.writeText(t).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+  });
+});
+</script>
+</body>
+</html>

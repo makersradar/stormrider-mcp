@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What leaves your PC with Stormrider: privacy, in plain words</title>
+<meta name="description" content="Stormrider itself sends nothing anywhere: no telemetry, no cloud service. What your agent's model sees, what the built-in agent sends, and what stays on your PC.">
+<link rel="canonical" href="https://makersradar.github.io/stormrider-mcp/what-leaves-your-pc/">
+<link rel="icon" href="../brand/logo-64.png" type="image/png">
+<meta name="theme-color" content="#0c1918">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What leaves your PC with Stormrider">
+<meta property="og:description" content="Privacy in plain words: what stays local, what your model sees, how to run fully offline.">
+<meta property="og:url" content="https://makersradar.github.io/stormrider-mcp/what-leaves-your-pc/">
+<meta property="og:image" content="https://makersradar.github.io/stormrider-mcp/brand/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../brand/logo-64.png" alt="" width="34" height="34">Stormrider</a>
+    <nav aria-label="Main">
+      <a href="../#features">Features</a>
+      <a href="../#install">Install</a>
+      <a href="../openai-skydive-alternative-windows/">Skydive alternative for Windows</a>
+      <a href="./" aria-current="page">Privacy</a>
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap hero">
+  <article class="prose">
+    <p class="eyebrow">Privacy · as of version 0.5.0</p>
+    <h1>What leaves your PC</h1>
+    <p class="lead"><strong>Stormrider itself sends nothing anywhere.</strong> It has no cloud service, no account, no
+      API key and no telemetry. What does leave your PC depends on the model you connect it to, and you choose that model.</p>
+
+    <h2>Stays on your PC</h2>
+    <ul class="ticks">
+      <li><strong>Screen frames.</strong> The watcher keeps them in memory and never writes them to disk.</li>
+      <li><strong>Finding and reading.</strong> UI Automation, OCR and the 2B vision model all run locally.</li>
+      <li><strong>Your voice.</strong> Speech recognition (faster-whisper) and the spoken answer run on your PC.</li>
+      <li><strong>The hub.</strong> It listens on 127.0.0.1 only and every request needs a per-user token stored in your profile.</li>
+    </ul>
+
+    <h2>What your agent's model sees</h2>
+    <p>Your agent (Claude Code, Cursor, Codex, or Stormrider's built-in agent) decides what to do, so its model sees what
+      Stormrider returns:</p>
+    <ul class="ticks">
+      <li><strong>Mostly text:</strong> results of actions, text read from the screen, answers of checks, and lists of UI elements of the window it works in.</li>
+      <li><strong>Images only on request:</strong> over MCP, only when the agent calls <code>reflex_look</code>. The built-in agent cannot request images at all.</li>
+      <li><strong>Password fields are blacked out</strong> in every image before any model sees it.</li>
+      <li><strong>The built-in agent reads only the windows your task is about</strong>, never your other windows, and replaces your Windows user name with <code>&lt;user&gt;</code>.</li>
+    </ul>
+    <p class="note">If that model runs in the cloud, this data goes to its provider, under that provider's terms. With a local
+      model (Ollama or LM Studio) nothing leaves your PC.</p>
+
+    <h2>Downloads during setup</h2>
+    <p><code>stormrider setup</code> asks before each download: the vision model through Ollama and the icon detector from
+      Hugging Face (converted on your PC). Both are optional; without them Stormrider works with the UI tree and OCR.</p>
+
+    <h2>Fully offline</h2>
+    <div class="cmd"><button class="copy" type="button">Copy</button><pre>uvx --from "stormrider-mcp[voice]" stormrider voice --model ollama:qwen3-vl:4b-instruct</pre></div>
+    <p>A local model, local vision and local speech: after the one-time setup nothing needs the internet.</p>
+
+    <h2>You stay in control</h2>
+    <ul class="ticks">
+      <li>Any real mouse or keyboard input pauses the agent; <kbd>Esc</kbd> <kbd>Esc</kbd> stops it and only you can lift that stop.</li>
+      <li>It asks before risky clicks such as send, delete, buy or pay.</li>
+      <li>Nothing acts unless the hub is running.</li>
+    </ul>
+    <p>The code is open: <a href="https://github.com/makersradar/stormrider-mcp">read it on GitHub</a>. Found a problem?
+      <a href="https://github.com/makersradar/stormrider-mcp/issues">Open an issue</a>.</p>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Stormrider · MIT · by makersradar</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/makersradar/stormrider-mcp">GitHub</a>
+      <a href="https://pypi.org/project/stormrider-mcp/">PyPI</a>
+      <a href="https://github.com/makersradar/stormrider-mcp/blob/main/CHANGELOG.md">Changelog</a>
+    </nav>
+  </div>
+</footer>
+<script>
+document.querySelectorAll(".copy").forEach(function (b) {
+  b.addEventListener("click", function () {
+    navigator.clipboard.writeText(b.parentElement.querySelector("pre").innerText).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+  });
+});
+</script>
+</body>
+</html>

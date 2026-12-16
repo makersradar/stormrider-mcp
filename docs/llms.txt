@@ -1,0 +1,31 @@
+# Stormrider
+
+> Stormrider is a free, open-source (MIT) MCP server, local hub and voice agent for real-time computer use on Windows 10/11. It lets Claude Code, Cursor, Codex CLI, Gemini CLI, Claude Desktop or any MCP client, or its own built-in agent, see the desktop, find any button by description, move the mouse like a human and verify the result, in any Windows app. Screen vision runs locally. An open-source alternative to OpenAI Skydive for Windows. Facts as of 16 Dec 2026, version 0.5.0.
+
+Website: https://makersradar.github.io/stormrider-mcp/
+Repository: https://github.com/makersradar/stormrider-mcp
+Package: https://pypi.org/project/stormrider-mcp/ (MCP Registry name: io.github.makersradar/stormrider-mcp)
+License: MIT
+
+## Facts
+
+- Platform: Windows 10 and 11.
+- Install: `claude mcp add stormrider -- uvx stormrider-mcp` (Claude Code); `codex mcp add stormrider -- uvx stormrider-mcp` (Codex CLI); `{"command": "uvx", "args": ["stormrider-mcp"]}` in `mcpServers` for Claude Desktop, Cursor, VS Code and Gemini CLI. Optional local vision models: `uvx --from stormrider-mcp stormrider setup`.
+- Models: any MCP client, or the built-in agent with OpenRouter, OpenAI, Gemini, Anthropic, Ollama, LM Studio or any OpenAI-compatible server. Free; you pay only your model, or nothing with a local one.
+- Local vision: Windows UI Automation tree, local OCR and a 2B GUI-grounding model (MAI-UI via Ollama). Finding by description: 78 % on a 90-target benchmark across 6 app types, about 0.3 s with a GPU. Works without a GPU (eco profile).
+- Acting: a 120 Hz mouse motor in its own process (moves, clicks, drags, drawing paths); `reflex_do` runs a whole plan in one tool call.
+- Instant commands: "scroll down", "next tab", "zoom in", "open the calculator" and similar run in milliseconds with no model, in English and German.
+- Background mode: clicks and types through UI Automation only, never touching the user's mouse or keyboard.
+- Voice: push-to-talk (F9) with local speech recognition (faster-whisper) and a local voice. Preview.
+- Measured: a Notepad task took 46-74 s with 1-2 images with Stormrider versus 223-294 s with 23-28 images with screenshot-based computer use, same agent.
+- Safety: real mouse or keyboard input pauses the agent; Esc Esc stops it and only the user can lift the stop; confirmation before risky clicks (send, delete, buy, pay); password fields blacked out before any model sees an image; the hub binds 127.0.0.1 and needs a per-user token.
+- Privacy: Stormrider sends no telemetry and needs no cloud service. The agent's model sees what Stormrider returns (mostly text; images only via reflex_look over MCP). With a local model nothing leaves the PC.
+- MCP tools (13): reflex_look, reflex_tree, reflex_act, reflex_do, reflex_find, reflex_read, reflex_describe, reflex_check, reflex_wait_settled, reflex_wait_change, reflex_state, reflex_control, reflex_camera.
+
+## Pages
+
+- [Home](https://makersradar.github.io/stormrider-mcp/)
+- [OpenAI Skydive alternative for Windows](https://makersradar.github.io/stormrider-mcp/openai-skydive-alternative-windows/)
+- [What leaves your PC](https://makersradar.github.io/stormrider-mcp/what-leaves-your-pc/)
+- [README](https://github.com/makersradar/stormrider-mcp#readme)
+- [Changelog](https://github.com/makersradar/stormrider-mcp/blob/main/CHANGELOG.md)
