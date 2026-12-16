@@ -402,20 +402,6 @@ synthetic frames; changed-region look crop verified (320×216 crop).
 - Frames live in memory (ring of 3); files only on explicit `save_path`. Password fields are masked in tree and
   blacked out in look images.
 
-## Stormrider compared
-
-| | Stormrider | OpenAI Skydive | Freefall |
-|---|---|---|---|
-| Platform | **Windows 10/11** | macOS | macOS (Windows and Linux in preview) |
-| Open source | yes, MIT | no | yes, MIT |
-| Models | any (OpenRouter, OpenAI, Gemini, Anthropic, Ollama, LM Studio) or any MCP client | OpenAI only | any |
-| Finding buttons on screen | **locally**: UI Automation, OCR, 2B GUI model | in the cloud | your chosen model, or an optional pointer server |
-| Use from Claude Code, Cursor, Codex | **MCP-first** (13 tools, MCP Registry) | no | MCP server |
-| Voice | push-to-talk, local speech recognition, local voice | yes | yes |
-| Price | free, you pay only your model (or nothing with Ollama) | ChatGPT Pro | free, you pay your model |
-
-As of December 2026, from the projects' own pages.
-
 ## FAQ
 
 **Is there an open-source OpenAI Skydive alternative for Windows?** Yes — Stormrider runs natively on Windows 10/11
