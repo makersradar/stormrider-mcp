@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import collections
 import io
 import json
 import os
@@ -67,6 +68,11 @@ def safe_jpeg_path(path: str) -> str:
     return p
 
 
+def reflex_tree_check(rec):
+    import reflex_tree
+    return reflex_tree.check_current(rec)
+
+
 class Hub:
     def __init__(self, port: int) -> None:
         self.port = int(port)
@@ -85,6 +91,9 @@ class Hub:
         self.password_rects = []         # [[x, y, w, h], ...] physical px, masked in look
         self.tree_records = {}           # id -> {"ctrl", "node", "is_password"} from last tree dump
         self.tree_ts = 0.0
+        self.tree_all = collections.OrderedDict()  # id -> record of recent dumps (ids keep counting up), capped
+        self._tree_seq = 1
+        self.background = os.environ.get("REFLEX_BACKGROUND", "0") == "1"  # default for acts without background=
         try:
             import reflex_hub_vision
 
@@ -157,11 +166,12 @@ class Hub:
         self.deny_all_confirms()
         self.event("safety", "2x Esc: stopped")
 
-    def action_gate(self):
-        """Return None when agent actions are allowed, else an error dict."""
+    def action_gate(self, background: bool = False):
+        """Return None when agent actions are allowed, else an error dict. Background acts (UI Automation only,
+        the user's mouse and keyboard untouched) also run while the user works; only the kill switch stops them."""
         with self.lock:
             mode = self.mode
-        if mode == "running":
+        if mode == "running" or (background and mode == "paused_by_user"):
             return None
         if mode == "paused_by_user":
             return {"ok": False, "blocked": "paused_by_user",
@@ -172,8 +182,8 @@ class Hub:
 
     # -- confirmations (risky actions) --------------------------------------
 
-    def request_confirmation(self, text: str, timeout_s: float = 20.0) -> bool:
-        if self.action_gate() is not None:
+    def request_confirmation(self, text: str, timeout_s: float = 20.0, background: bool = False) -> bool:
+        if self.action_gate(background) is not None:
             return False
         with self.lock:
             self._confirm_seq += 1
@@ -240,11 +250,17 @@ class Hub:
             import reflex_tree
         except Exception as exc:
             return {"ok": False, "error": f"tree unavailable: {exc!r}", "nodes": []}
-        res, records = reflex_tree.dump(window=window, max_depth=max_depth, max_nodes=max_nodes)
+        with self.lock:
+            start = self._tree_seq
+        res, records = reflex_tree.dump(window=window, max_depth=max_depth, max_nodes=max_nodes, id_start=start)
         if res.get("ok"):
             with self.lock:
+                self._tree_seq = max(self._tree_seq, start + len(records))
                 self.tree_records = records
                 self.tree_ts = time.time()
+                self.tree_all.update(records)
+                while len(self.tree_all) > 4000:
+                    self.tree_all.popitem(last=False)
                 self.password_rects = list(res.get("password_rects") or [])
             win = res.get("window") or {}
             self.event("tree", f"{res.get('count')} nodes · {res.get('elapsed_ms')} ms · {str(win.get('title', ''))[:40]}")
@@ -268,7 +284,8 @@ class Hub:
         return [x0, y0, max(1, x1 - x0), max(1, y1 - y0)]
 
     def do_act(self, body: dict) -> dict:
-        gate = self.action_gate()
+        background = bool(body.get("background")) if body.get("background") is not None else self.background
+        gate = self.action_gate(background)
         if gate is not None:
             return gate
         try:
@@ -282,14 +299,21 @@ class Hub:
         action = str(body.get("action") or "").lower()
         if not action:
             return {"ok": False, "error": "missing action"}
+        if background and action not in self._BACKGROUND_OK:
+            return {"ok": False, "blocked": "needs_foreground",
+                    "error": f"{action} needs the real mouse/keyboard; background mode only clicks and types into "
+                             "elements (id or target found in the UI tree). Ask the user or run without background."}
         found = None
         target = str(body.get("target") or "").strip()
         if target and not body.get("id") and body.get("x") is None and action in (
                 "click", "double_click", "right_click", "type", "move", "scroll", "path"):
             if self.vision is None:
                 return {"ok": False, "error": "target needs the vision layer (unavailable)"}
+            if background:  # only the UI tree can act without the mouse: look there, fresh
+                self.tree_dump(str(body.get("window") or "foreground"), max_depth=12, max_nodes=400)
             found = self.vision.find(target, window=body.get("window", "foreground"),
-                                     mode=str(body.get("find_mode") or "precise"))
+                                     mode=str(body.get("find_mode") or "precise"),
+                                     use="uia" if background else "uia,ocr,vlm")
             if not found.get("ok"):
                 return {"ok": False, "error": f"target not found: {target!r}", "found": found}
             min_conf = float(body.get("min_conf", 0.6) if body.get("min_conf") is not None else 0.6)
@@ -303,10 +327,27 @@ class Hub:
                 rel = lambda pl: [[bx + float(q[0]) * bw, by + float(q[1]) * bh] for q in pl]
                 body = dict(body, points=rel(body.get("points") or []) if body.get("points") else None,
                             strokes=[rel(st) for st in body.get("strokes") or []] or None)
+            elif (found.get("source") == "uia" and (found.get("detail") or {}).get("id")
+                  and action in ("click", "type")):  # a UI element: act through it (no mouse needed)
+                body = dict(body, id=found["detail"]["id"], label=body.get("label") or target)
             else:
                 body = dict(body, x=found["point"][0], y=found["point"][1], label=body.get("label") or target)
         node_id = body.get("id")
-        rec = self.tree_records.get(str(node_id)) if node_id else None
+        rec = self.tree_all.get(str(node_id)) if node_id else None
+        if node_id and rec is None:
+            return {"ok": False, "blocked": "unknown_id",
+                    "error": f"no element {node_id!r} (ids come from reflex_tree; read the tree again)"}
+        if rec is not None:
+            problem, bbox_now = reflex_tree_check(rec)
+            if problem:
+                return {"ok": False, "blocked": "stale_target",
+                        "error": f"{node_id}: {problem}; nothing was done. Read the tree again (reflex_tree) and "
+                                 "use the new id."}
+            rec = dict(rec, node=dict(rec["node"], bbox=bbox_now))  # it may have scrolled: act where it is now
+        if background and rec is None:
+            return {"ok": False, "blocked": "needs_foreground",
+                    "error": "background mode acts only on UI elements (id, or a target the UI tree has); this one "
+                             "would need the real mouse/keyboard."}
         node = rec["node"] if rec else None
         label = str(body.get("label") or (node.get("name") if node else "") or "")
         text = body.get("text")
@@ -321,7 +362,7 @@ class Hub:
         if risky:
             ok = self.request_confirmation(
                 f"{action}: {label[:120] or f'{body.get(chr(120))},{body.get(chr(121))}'}",
-                timeout_s=float(body.get("confirm_timeout_s", 20) or 20),
+                timeout_s=float(body.get("confirm_timeout_s", 20) or 20), background=background,
             )
             if not ok:
                 return {"ok": False, "blocked": "needs_confirmation",
@@ -334,7 +375,8 @@ class Hub:
         self.watcher.changed_tiles_since_reset(reset=True)
         t0 = time.perf_counter()
         try:
-            res = self._run_act(reflex_act, action, body, rec, text)
+            res = (self._run_background(reflex_act, action, rec, text) if background
+                   else self._run_act(reflex_act, action, body, rec, text))
         except Exception as exc:
             res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         acted_ms = round((time.perf_counter() - t0) * 1000.0, 1)
@@ -442,6 +484,20 @@ class Hub:
         except Exception as exc:
             return {"ok": False, "blocked": "wrong_window", "error": f"window check failed: {exc!r}; keys were not sent"}
         return None
+
+    _BACKGROUND_OK = ("click", "type")
+
+    @staticmethod
+    def _run_background(act, action: str, rec, text) -> dict:
+        """Background mode: UI Automation patterns only; the user's mouse and keyboard are never touched."""
+        ctrl = rec["ctrl"]
+        m = act.try_uia_click(ctrl) if action == "click" else act.try_uia_set_value(ctrl, str(text or ""))
+        if m:
+            return {"ok": True, "method": "uia_" + m, "background": True}
+        return {"ok": False, "blocked": "needs_foreground", "background": True,
+                "error": f"this {rec['node'].get('role')} offers no UI Automation "
+                         f"{'click' if action == 'click' else 'value'} pattern; it would need the real "
+                         f"{'mouse' if action == 'click' else 'keyboard'}. Nothing was done."}
 
     @staticmethod
     def _coords(body, node):

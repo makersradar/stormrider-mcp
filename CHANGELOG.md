@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Agent: **instant commands** (German and English) run without a model: scroll, page up/down, tabs, zoom, undo,
+  key presses, click at the pointer, typing, opening Start-menu apps, "again"; browser shortcuts only in a browser.
+- Agent: **element list** of the window it works in after every action (only windows the task is about), so it acts
+  by id instead of searching the screen.
+- **Background mode** (`--background`, `REFLEX_BACKGROUND=1`, `background: true`): UI Automation only, the user's
+  mouse and keyboard are never touched and the user's own input does not pause it; refuses what needs the mouse.
+- Element ids keep counting up across `reflex_tree` calls and are re-checked right before acting (`stale_target`,
+  `unknown_id`); a target found in the UI tree is clicked/typed through UI Automation instead of the mouse.
+  `reflex_do` accepts ids as click steps (`{"click": "e12"}`).
+- UI Automation clicks no longer sleep 0.5 s each (25 ms instead of 505 ms per click).
 - Hardware profiles: `REFLEX_PROFILE=eco|performance` (auto: performance with an NVIDIA GPU). eco runs the vision
   model only when UI Automation and OCR found nothing and unloads it after 5 min; same accuracy on the 90-target
   bench, 21 fewer model passes. `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`, `REFLEX_VLM_CPU=1` (measure CPU-only).

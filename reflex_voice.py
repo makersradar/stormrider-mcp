@@ -300,7 +300,10 @@ def run(argv: Optional[List[str]] = None) -> int:
                 continue
             print(f"[you] {text}   ({time.time() - t0:.1f} s)", flush=True)
             res = agent.run(text)
-            print(f"[stormrider] {res['text']}   ({res['steps']} steps, {res.get('seconds')} s)", flush=True)
+            how = "instant" if res.get("instant") else f"{res['steps']} steps"
+            print(f"[stormrider] {res['text']}   ({how}, {res.get('seconds')} s)", flush=True)
+            if res.get("instant") and res.get("ok") and res["instant"] != "launch":
+                continue  # scrolled / pressed / typed: you see it happen, no need to hear it
             if speaker.say(res["text"]) is False and fallback is not None:
                 fallback.say(res["text"])  # Qwen voice failed -> Windows voice
     except KeyboardInterrupt:

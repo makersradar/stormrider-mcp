@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 _SKIP_IF_NAMELESS = {"Pane", "Group", "Custom", "Unknown", "Image", "Thumb"}
 
@@ -124,8 +124,9 @@ def _resolve_window(window: Any):
 
 
 def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
-         include_values: bool = True) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Return (public_result, records) where records maps id -> {"ctrl", "node"}."""
+         include_values: bool = True, id_start: int = 1) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Return (public_result, records) where records maps id -> {"ctrl", "node"}. Ids are e<id_start>, e<id_start+1>,
+    ...: the hub numbers dumps on, so an id from an older dump never silently names a different element."""
     t0 = time.perf_counter()
     if not available():
         return {"ok": False, "error": "uiautomation not installed", "nodes": [], "password_rects": []}, {}
@@ -193,7 +194,7 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
                         focused = bool(ctrl.HasKeyboardFocus())
                     except Exception:
                         pass
-                    nid = f"e{len(nodes) + 1}"
+                    nid = f"e{id_start + len(nodes)}"
                     node: Dict[str, Any] = {
                         "id": nid, "role": role, "name": name, "bbox": bbox,
                         "enabled": enabled, "focused": focused,
@@ -212,12 +213,6 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
             for k in kids:
                 queue.append((k, depth + 1))
 
-    try:
-        if hasattr(root, "SetFocus") and window in (None, "foreground"):
-            pass
-    except Exception:
-        pass
-
     elapsed = round((time.perf_counter() - t0) * 1000.0, 1)
     result = {
         "ok": True,
@@ -229,3 +224,33 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
         "password_rects": password_rects,
     }
     return result, records
+
+
+def check_current(rec: Dict[str, Any]) -> Tuple[Optional[str], Optional[List[int]]]:
+    """Re-read an element right before acting on it. Returns (problem, bbox_now): problem is None when it is still
+    the same element (same role and name, on screen); bbox_now is where it is now (it may have moved/scrolled)."""
+    ctrl, node = rec.get("ctrl"), rec.get("node") or {}
+    if ctrl is None:
+        return "no element", None
+    try:
+        exists = bool(ctrl.Exists(0, 0))
+    except Exception:
+        exists = False
+    if not exists:
+        return "the element is gone (the window changed)", None
+    try:
+        name = (ctrl.Name or "").strip()[:120]
+    except Exception:
+        return "the element is gone (the window changed)", None
+    role = _role(ctrl)
+    if role != node.get("role") or name != node.get("name", ""):
+        return f"the element changed: was {node.get('role')} {node.get('name')!r}, now {role} {name!r}", None
+    try:
+        if bool(ctrl.IsOffscreen):
+            return "the element is no longer visible", None
+    except Exception:
+        pass
+    bbox = _bbox(ctrl)
+    if bbox is None:
+        return "the element is no longer visible", None
+    return None, bbox

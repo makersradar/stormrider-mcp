@@ -63,3 +63,11 @@ def test_act_schema_lists_launch():
     act = next(s for s in reflex_schemas.SCHEMAS if s["name"] == "reflex_act")
     schema = act.get("inputSchema") or act.get("input_schema") or act.get("parameters")
     assert "launch" in schema["properties"]["action"]["enum"]
+
+
+def test_plan_click_step_with_element_id_acts_by_id():
+    import reflex_mcp
+    assert reflex_mcp._step_to_act({"click": "e12"}, "foreground", None) == {"action": "click", "id": "e12"}
+    assert reflex_mcp._step_to_act({"click": "#e3"}, "foreground", None)["id"] == "e3"
+    assert reflex_mcp._step_to_act({"click": "Senden"}, "foreground", None)["target"] == "Senden"
+    assert reflex_mcp._step_to_act({"click": "e12"}, "foreground", None, True)["background"] is True

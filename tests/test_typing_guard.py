@@ -10,6 +10,7 @@ class FakeAgent(ra.Agent):
         self._opened, self._before_launch, self._touched = set(), set(), []
         self._after_win_key, self._launch_hwnd = False, None
         self._task = task
+        self._element_ids = set()
 
 
 @pytest.fixture
@@ -83,3 +84,17 @@ def test_click_in_a_plan_before_keys_is_not_typing():
     assert not a._types("reflex_do", {"steps": [{"click": "Adressleiste"}, {"type": "x"}]})
     assert a._types("reflex_do", {"steps": [{"type": "x"}]})
     assert not a._types("reflex_act", {"action": "hotkey", "keys": "win"})
+
+
+def test_element_id_from_own_list_may_be_typed_into_while_user_window_in_front(screen):
+    screen.update(title="Notizen.txt - Editor", hwnd=12)  # the user's window is in front (background mode)
+    a = FakeAgent("such im Rechner nach Verlauf")
+    a._element_ids = {"e40"}
+    assert a._typing_guard("reflex_act", {"action": "type", "id": "e40", "text": "x"}) is None
+    assert a._typing_guard("reflex_act", {"action": "type", "id": "e99", "text": "x"}) is not None
+
+
+def test_element_list_only_for_windows_the_task_is_about(screen):
+    a = FakeAgent("rechne im Rechner 7+8")
+    assert a._window_allowed("Rechner", 21)
+    assert not a._window_allowed("Posteingang - Outlook", 22)

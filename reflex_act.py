@@ -328,7 +328,7 @@ def try_uia_click(ctrl) -> Optional[str]:
             pat = g()
             if pat is None:
                 continue
-            getattr(pat, call)()
+            getattr(pat, call)(waitTime=0)  # the library sleeps 0.5 s by default; the hub's settle wait does that job
             return name
         except Exception:
             continue
@@ -340,7 +340,7 @@ def try_uia_set_value(ctrl, text: str) -> Optional[str]:
         pat = ctrl.GetValuePattern()
         if pat is None:
             return None
-        pat.SetValue(str(text))
+        pat.SetValue(str(text), waitTime=0)
         return "value"
     except Exception:
         return None

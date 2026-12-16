@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import sys
 import tempfile
 import traceback
@@ -62,12 +63,16 @@ def _text(obj: Any) -> Dict[str, Any]:
 CLICKS = ("click", "double_click", "right_click")
 
 
-def _step_to_act(step: Dict[str, Any], window: str, min_conf: Any) -> Dict[str, Any]:
+_ELEMENT_ID = re.compile(r"^#?e\d+$")
+
+
+def _step_to_act(step: Dict[str, Any], window: str, min_conf: Any, background: Any = None) -> Dict[str, Any]:
     if "action" in step:
         body = dict(step)
     elif any(k in step for k in CLICKS):
         kind = next(k for k in CLICKS if k in step)
-        body = {"action": kind, "target": str(step[kind])}
+        what = str(step[kind]).strip()
+        body = {"action": kind, "id": what.lstrip("#")} if _ELEMENT_ID.match(what) else {"action": kind, "target": what}
     elif "type" in step:
         body = {"action": "type", "text": str(step["type"])}
     elif "hotkey" in step:
@@ -82,10 +87,13 @@ def _step_to_act(step: Dict[str, Any], window: str, min_conf: Any) -> Dict[str, 
         body.setdefault("window", window)
         if min_conf is not None:
             body.setdefault("min_conf", min_conf)
+    if background is not None:
+        body.setdefault("background", bool(background))
     return body
 
 
-def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: Any = None) -> Dict[str, Any]:
+def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: Any = None,
+            background: Any = None) -> Dict[str, Any]:
     """reflex_do: run a plan step by step through the hub; stop at the first failure."""
     import time
     if not isinstance(steps, list) or not steps:
@@ -112,7 +120,7 @@ def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: A
                 text = " ".join(w.get("text", "") for w in (r.get("words") or r.get("lines") or []))
                 rec = {"ok": bool(r.get("ok", True)), "text": text[:600]}
             else:
-                r = reflex_client.act(_step_to_act(step, window, min_conf))
+                r = reflex_client.act(_step_to_act(step, window, min_conf, background))
                 rec = {"ok": bool(r.get("ok"))}
                 for k in ("blocked", "error", "method"):
                     if r.get(k):
@@ -192,7 +200,8 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
 
         if name == "reflex_do":
-            res = do_plan(args.get("steps") or [], str(args.get("window") or "foreground"), args.get("min_conf"))
+            res = do_plan(args.get("steps") or [], str(args.get("window") or "foreground"), args.get("min_conf"),
+                          args.get("background"))
             return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
 
         if name == "reflex_act":

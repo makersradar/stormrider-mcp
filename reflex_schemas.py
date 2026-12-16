@@ -73,7 +73,7 @@ SCHEMAS: List[Dict[str, Any]] = [
             "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "polyline for action=path: screen px, or fractions 0..1 of target's box when target is given"},
             "hold": {"type": "boolean", "description": "path: hold the left button (draw/drag) - default true"},
             "speed": {"type": "number", "description": "path speed px/s (default 1200)"},
-            "id": {"type": "string", "description": "element id from the last reflex_tree call"},
+            "id": {"type": "string", "description": "element id from reflex_tree (e.g. 'e12'); acts through UI Automation without the mouse where it can. Checked right before acting: if the element changed or is gone -> blocked: stale_target"},
             "x": {"type": "number", "description": "screen x (physical px)"},
             "y": {"type": "number", "description": "screen y (physical px)"},
             "text": {"type": "string", "description": "text for action=type"},
@@ -84,6 +84,7 @@ SCHEMAS: List[Dict[str, Any]] = [
             "to": {"type": "array", "items": {"type": "number"}, "description": "drag end [x,y]"},
             "duration_ms": {"type": "integer", "description": "drag duration (default 500)"},
             "risky": {"type": "boolean", "description": "force a confirmation prompt"},
+            "background": {"type": "boolean", "description": "act without touching the user's mouse and keyboard: click/type only through UI Automation (id, or a target the UI tree has); anything else is refused (blocked: needs_foreground). Default: the hub's setting (REFLEX_BACKGROUND)"},
             "hwnd": {"type": "integer", "description": "target window for focus_window (or pass window=<title>)"},
         },
         ["action"],
@@ -94,7 +95,7 @@ SCHEMAS: List[Dict[str, Any]] = [
         "settle path and safety gate as reflex_act. Use it whenever you already know the next steps "
         "(e.g. typing a number on a keypad, filling a form, a known menu path) instead of one reflex_act per step. "
         "Steps (objects, one key each): {\"click\": \"<label or description>\"}, {\"double_click\": …}, "
-        "{\"right_click\": …}, {\"type\": \"text\"}, {\"hotkey\": \"ctrl+s\"}, {\"scroll\": \"down\"}, "
+        "{\"right_click\": …} (a label, or an element id like \"e12\"), {\"type\": \"text\"}, {\"hotkey\": \"ctrl+s\"}, {\"scroll\": \"down\"}, "
         "{\"wait_ms\": 300}, {\"check\": \"<positive statement that should be true, e.g. the display shows 1081>\"}, {\"read\": true}, or a full "
         "reflex_act argument object {\"action\": …}. Stops at the first failed step (not found, low confidence, "
         "blocked, check false) and returns what happened so far. Typing/hotkeys go to the foreground window: "
@@ -103,6 +104,7 @@ SCHEMAS: List[Dict[str, Any]] = [
             "steps": {"type": "array", "items": {"type": "object"}, "description": "the plan, max 40 steps"},
             "window": {"type": "string", "description": "where to look for click targets and checks: 'foreground' (default), 'screen', title substring"},
             "min_conf": {"type": "number", "description": "minimum find confidence for click targets (default 0.6)"},
+            "background": {"type": "boolean", "description": "run every step in background mode (see reflex_act)"},
         },
         ["steps"],
     ),

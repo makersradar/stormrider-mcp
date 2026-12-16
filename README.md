@@ -129,6 +129,25 @@ stormrider voice --model openrouter:anthropic/claude-sonnet-4.5 --lang en    # h
 
 Set `STORMRIDER_MODEL` once instead of passing `--model` every time.
 
+**Instant commands, no model.** Short requests run in milliseconds with no model call and no key, through the same
+safety gate: "scroll down" / "nach unten scrollen", "page down", "next tab", "zoom in", "undo", "press ctrl+s" /
+"drücke Strg S", "click" / "Doppelklick" (at the pointer), `type "hello"` / "tippe Hallo", "open Paint" /
+"öffne den Rechner" (only apps that are in the Start menu), "again" / "nochmal" after a scroll; back, forward, reload,
+new tab and find only while a browser is in front. Anything longer ("öffne Paint und male ein Haus", "schreib eine
+Mail an Anna") goes to the model as before. In voice mode these are not read aloud. Off: `--no-instant` or
+`REFLEX_INSTANT=0`.
+
+**Element list.** After each action the agent gets the numbered UI elements of the window it works in
+(`e12 Button "Sieben"`) and acts by id instead of searching the screen. Each id is checked right before acting; if
+the element changed or is gone the hub refuses (`stale_target`). Lists are read only from windows the task names or
+the agent opened, never from other windows (`REFLEX_AGENT_ELEMENTS=0` turns them off).
+
+**Background mode.** `stormrider agent … --background` (or `REFLEX_BACKGROUND=1`, or `background: true` per
+`reflex_act` / `reflex_do` call) never touches your mouse or keyboard: it clicks and types only through UI Automation,
+so you keep working in other windows while it works, and refuses whatever would need the real mouse
+(`needs_foreground`). Esc Esc still stops it. Measured: 25 × 4 in the Windows Calculator while the user kept
+working, pointer and foreground window untouched; a click by id takes ~25 ms.
+
 ### Using OpenRouter (one key, many models)
 
 [OpenRouter](https://openrouter.ai) gives you hundreds of models (Claude, GPT, Gemini, Qwen, Llama, …) behind one key

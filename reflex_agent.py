@@ -10,18 +10,25 @@ built-in agent: it works on compact text results only.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from typing import Any, Callable, Dict, List, Optional
 
 import reflex_act
 import reflex_client
+import reflex_instant
 import reflex_mcp
 import reflex_schemas
 from reflex_llm import LLM, LLMError
 
 EXCLUDED_TOOLS = {"reflex_camera", "reflex_look"}
 MAX_RESULT_CHARS = 3500
+ELEMENT_ROLES = {"Button", "Edit", "ComboBox", "CheckBox", "RadioButton", "MenuItem", "ListItem", "TabItem",
+                 "Hyperlink", "TreeItem", "SplitButton", "Slider", "Spinner", "DataItem", "Document", "Text",
+                 "MenuBar", "Menu"}
+MAX_ELEMENTS = 70
+ELEMENT_SLOW_MS = 1500  # a window whose tree takes longer than this gets no automatic list (huge web pages)
 
 SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "\n\nYou are Stormrider's built-in desktop agent on Windows. The user gives you a task (often spoken, "
@@ -33,6 +40,9 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "fractions 0..1 of the canvas (e.g. a head as a circle of ~16 points, then body, arms, legs). "
     "Earlier turns of this conversation are done and were verified: answer only about the current task, never "
     "re-judge earlier results from the current screen. "
+    "After actions you get the ELEMENTS of the window you work in (e.g. e12 Button \"Sieben\"): prefer "
+    "reflex_act id='e12' (exact, fast, no mouse) or {\"click\": \"e12\"} in reflex_do; an id that changed is "
+    "refused (stale_target) - then use the newer list. "
     "Typing and hotkeys go to whatever window is in front: before type/hotkey, make sure the right window is "
     "in front (reflex_state shows the foreground window; otherwise click into it or use focus_window). "
     "Never type into a window the task is not about. "
@@ -97,10 +107,42 @@ def _top_level_hwnds() -> set:
         return set()
 
 
+def _visible_windows() -> List[tuple]:
+    """(hwnd, title) of visible, not minimized, not cloaked top-level windows, front to back."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u32, out = ctypes.windll.user32, []
+
+        def cb(h, _l):
+            if u32.IsWindowVisible(h) and not u32.IsIconic(h):
+                cloaked = ctypes.c_int(0)
+                ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+                buf = ctypes.create_unicode_buffer(512)
+                u32.GetWindowTextW(h, buf, 512)
+                if not cloaked.value and buf.value.strip():
+                    out.append((int(h), buf.value.strip()))
+            return True
+        u32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(cb), 0)
+        return out
+    except Exception:
+        return []
+
+
 class Agent:
     def __init__(self, model: Optional[str] = None, max_steps: int = 30,
-                 on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None):
+                 on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+                 instant: Optional[bool] = None, elements: Optional[bool] = None, background: Optional[bool] = None):
         self.llm = LLM(model)
+        env = lambda k, d: os.environ.get(k, d) == "1"
+        self.instant = reflex_instant.Matcher() if (env("REFLEX_INSTANT", "1") if instant is None else instant) else None
+        if self.instant is not None:
+            reflex_instant.warm_apps()
+        self.elements = env("REFLEX_AGENT_ELEMENTS", "1") if elements is None else bool(elements)
+        self.background = env("REFLEX_BACKGROUND", "0") if background is None else bool(background)
+        self._element_ids: set = set()   # ids the agent listed (only from windows it may work in)
+        self._last_elements = ""
+        self._slow_tree: set = set()     # hwnds whose tree is too slow for automatic lists
         self.max_steps = max_steps
         self.on_event = on_event or (lambda kind, data: None)
         self.tools = agent_tools()
@@ -113,12 +155,20 @@ class Agent:
         reflex_client.ensure_hub()
         if _hub_mode() == "stopped":
             return {"ok": False, "text": "Stormrider is stopped (Esc Esc). Resume it from the widget first.", "steps": 0}
-        msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM}, *self.history[-12:],
-                                      {"role": "user", "content": task}]
         t0, steps, nudges = time.time(), 0, 0
         self._touched: List[str] = []   # windows this run has worked with (typing is only allowed there)
         self._task = task
         self._after_win_key, self._launch_hwnd = False, None
+        if self.instant is not None:
+            inst = self.instant.match(task, reflex_instant.foreground_exe(), reflex_instant.pointer())
+            if inst is not None:
+                return self._run_instant(task, inst, t0)
+        first = task
+        elems = self._element_list() if self.elements else ""
+        if elems:
+            first += "\n\n" + elems
+        msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM}, *self.history[-12:],
+                                      {"role": "user", "content": first}]
         acted, verified, grounding = False, True, 0
         self._last_window = "foreground"
         for steps in range(1, self.max_steps + 1):
@@ -159,6 +209,8 @@ class Agent:
                     res = {"content": [{"type": "text", "text": json.dumps({"error": f"tool {name} not available"})}],
                            "isError": True}
                 else:
+                    if self.background and name in ("reflex_act", "reflex_do"):
+                        args = dict(args, background=True)
                     self.on_event("tool", {"name": name, "args": args})
                     refusal = self._typing_guard(name, args)
                     res = ({"content": [{"type": "text", "text": json.dumps(refusal, ensure_ascii=False)}], "isError": True}
@@ -174,8 +226,66 @@ class Agent:
                         verified = True
                 text = _result_text(res)
                 self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text})
+                if self.elements and name in ("reflex_act", "reflex_do"):
+                    elems = self._element_list()
+                    if elems:
+                        text += "\n\n" + elems
                 msgs.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": text})
         return self._finish(task, False, f"Stopped after {self.max_steps} steps without finishing.", steps, t0)
+
+    # ---------------------------------------------------------------- instant commands (no model)
+    def _run_instant(self, task: str, inst: "reflex_instant.Instant", t0: float) -> Dict[str, Any]:
+        for body in inst.steps:
+            self.on_event("tool", {"name": "reflex_act", "args": body, "instant": True})
+            res = reflex_mcp.call_tool("reflex_act", body)
+            self._remember("reflex_act", body, res)
+            text = _result_text(res)
+            self.on_event("result", {"name": "reflex_act", "error": bool(res.get("isError")), "text": text})
+            if res.get("isError"):
+                try:
+                    data = json.loads(text)
+                    why = data.get("error") or data.get("blocked") or "failed"
+                except Exception:
+                    why = text[:160]
+                msg = (f"Das ging nicht: {why}" if inst.lang == "de" else f"That did not work: {why}")
+                return self._finish(task, False, msg, 0, t0, instant=inst.kind)
+        return self._finish(task, True, inst.reply, 0, t0, instant=inst.kind)
+
+    # ---------------------------------------------------------------- element list
+    def _window_allowed(self, title: str, hwnd: int) -> bool:
+        """The window the task is about: one this agent opened or worked in, or one the task/conversation names.
+        The same rule as for typing - the agent reads element lists only from those windows (privacy)."""
+        low = (title or "").strip().lower()
+        if hwnd and hwnd in self._opened:
+            return True
+        if not low:
+            return False
+        said = " ".join([self._task] + [m["content"] for m in self.history if m.get("role") == "user"]).lower()
+        return (any(t and (t in low or low in t) for t in self._touched)
+                or (len(low) >= 3 and low in said)
+                or any(re.search(r"\b" + re.escape(w) + r"\b", said) for w in _app_words(title)))
+
+    def _element_list(self) -> str:
+        """Compact numbered elements of the foreground window, if the task is about it; '' otherwise or unchanged."""
+        try:
+            hwnd, title = _fg_root_hwnd(), (reflex_act.foreground_title() or "").strip()
+            if not hwnd or not self._window_allowed(title, hwnd):  # e.g. the user works in front (background mode)
+                hwnd, title = next(((h, t) for h, t in _visible_windows() if self._window_allowed(t, h)), (0, ""))
+            if not hwnd or hwnd in self._slow_tree:
+                return ""
+            r = reflex_client.tree(str(hwnd), max_depth=12, max_nodes=250)
+        except Exception:
+            return ""
+        if not r.get("ok"):
+            return ""
+        if float(r.get("elapsed_ms") or 0) > ELEMENT_SLOW_MS:
+            self._slow_tree.add(hwnd)
+        text = format_elements(r, title)
+        if not text or text == self._last_elements:
+            return ""
+        self._last_elements = text
+        self._element_ids.update(re.findall(r"^(e\d+) ", text, re.M))
+        return text
 
     # ---------------------------------------------------------------- answer grounding
     def _numbers_not_on_screen(self, answer: str) -> List[str]:
@@ -213,6 +323,8 @@ class Agent:
         run opened itself, or the Start menu right after the Windows key."""
         if not self._types(name, args):
             return None
+        if name == "reflex_act" and str(args.get("id") or "") in self._element_ids:
+            return None  # an element from a list of a window this task is about (typed through UIA or after a click)
         fg = (reflex_act.foreground_title() or "").strip()
         low = fg.lower()
         hwnd = _fg_root_hwnd()
@@ -225,10 +337,7 @@ class Agent:
             self._opened.add(hwnd)  # a window that appeared after the agent launched an app via the Windows key
         if hwnd and hwnd in self._opened:
             return None
-        said = " ".join([self._task] + [m["content"] for m in self.history if m.get("role") == "user"]).lower()
-        if fg and (any(t and (t in low or low in t) for t in self._touched)
-                   or (len(low) >= 3 and low in said)
-                   or any(re.search(r"\b" + re.escape(w) + r"\b", said) for w in _app_words(fg))):
+        if fg and self._window_allowed(fg, 0):
             return None
         return {"ok": False, "blocked": "foreground_not_confirmed", "foreground": fg[:80],
                 "error": "keystrokes would go to a window that this task does not name and that you did not open. "
@@ -261,11 +370,41 @@ class Agent:
             if t and t not in self._touched:
                 self._touched.append(t)
 
-    def _finish(self, task: str, ok: bool, text: str, steps: int, t0: float) -> Dict[str, Any]:
+    def _finish(self, task: str, ok: bool, text: str, steps: int, t0: float,
+                instant: Optional[str] = None) -> Dict[str, Any]:
         self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": text}]
-        res = {"ok": ok, "text": text, "steps": steps, "seconds": round(time.time() - t0, 1), "model": self.llm.name}
+        res = {"ok": ok, "text": text, "steps": steps, "seconds": round(time.time() - t0, 2),
+               "model": "instant" if instant else self.llm.name}
+        if instant:
+            res["instant"] = instant
         self.on_event("done", res)
         return res
+
+
+def format_elements(tree: Dict[str, Any], title: str = "") -> str:
+    """'Elements of "Rechner" ...' + one line per useful element: 'e12 Button "Sieben"', values for edits."""
+    rows = []
+    for n in tree.get("nodes") or []:
+        role, name = n.get("role"), (n.get("name") or "").strip()
+        if role not in ELEMENT_ROLES or (not name and role not in ("Edit", "Document", "ComboBox")):
+            continue
+        if role == "Text" and len(name) < 2:
+            continue
+        row = f'{n["id"]} {role} "{name[:50]}"'
+        if n.get("value"):
+            row += f' = "{str(n["value"])[:40]}"'
+        if n.get("enabled") is False:
+            row += " (disabled)"
+        if n.get("focused"):
+            row += " (focused)"
+        rows.append(row)
+        if len(rows) >= MAX_ELEMENTS:
+            rows.append("… (more: reflex_tree)")
+            break
+    if not rows:
+        return ""
+    head = f'Elements of "{(title or (tree.get("window") or {}).get("title") or "")[:60]}" (use with reflex_act id=…):'
+    return head + "\n" + "\n".join(rows)
 
 
 def print_events(kind: str, data: Dict[str, Any]) -> None:
@@ -283,15 +422,20 @@ def run(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--model", "-m", default=None, help="provider:model (default: env STORMRIDER_MODEL or "
                                                          "ollama:qwen3-vl:4b-instruct), e.g. openrouter:anthropic/claude-sonnet-4.5")
     p.add_argument("--max-steps", type=int, default=30)
+    p.add_argument("--background", action="store_true", help="never touch your mouse/keyboard: act only through "
+                                                              "UI Automation (refuses what needs the real mouse)")
+    p.add_argument("--no-instant", action="store_true", help="send everything to the model (no instant commands)")
     a = p.parse_args(argv)
     try:
-        agent = Agent(a.model, a.max_steps, print_events)
+        agent = Agent(a.model, a.max_steps, print_events, instant=False if a.no_instant else None,
+                      background=True if a.background else None)
     except LLMError as e:
         print(f"error: {e}")
         return 2
     print(f"[agent] {agent.llm.name}")
     res = agent.run(" ".join(a.task))
-    print(f"[agent] {res['text']}  ({res['steps']} steps, {res.get('seconds')} s)")
+    how = "instant, no model" if res.get("instant") else f"{res['steps']} steps"
+    print(f"[agent] {res['text']}  ({how}, {res.get('seconds')} s)")
     return 0 if res["ok"] else 1
 
 
