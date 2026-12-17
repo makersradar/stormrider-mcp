@@ -91,6 +91,7 @@ class Hub:
         self.password_rects = []         # [[x, y, w, h], ...] physical px, masked in look
         self.tree_records = {}           # id -> {"ctrl", "node", "is_password"} from last tree dump
         self.tree_ts = 0.0
+        self.tree_by_hwnd = collections.OrderedDict()  # hwnd -> (ts, records): find() only uses a tree of the window it looks at
         self.tree_all = collections.OrderedDict()  # id -> record of recent dumps (ids keep counting up), capped
         self._tree_seq = 1
         self.background = os.environ.get("REFLEX_BACKGROUND", "0") == "1"  # default for acts without background=
@@ -250,14 +251,20 @@ class Hub:
             import reflex_tree
         except Exception as exc:
             return {"ok": False, "error": f"tree unavailable: {exc!r}", "nodes": []}
-        with self.lock:
+        with self.lock:  # reserve the whole id range now: parallel dumps (MCP clients, voice) never share ids
             start = self._tree_seq
+            self._tree_seq += max(10, min(int(max_nodes), 1000))
         res, records = reflex_tree.dump(window=window, max_depth=max_depth, max_nodes=max_nodes, id_start=start)
         if res.get("ok"):
             with self.lock:
-                self._tree_seq = max(self._tree_seq, start + len(records))
                 self.tree_records = records
                 self.tree_ts = time.time()
+                hwnd = int((res.get("window") or {}).get("hwnd") or 0)
+                if hwnd:
+                    self.tree_by_hwnd[hwnd] = (self.tree_ts, records)
+                    self.tree_by_hwnd.move_to_end(hwnd)
+                    while len(self.tree_by_hwnd) > 16:
+                        self.tree_by_hwnd.popitem(last=False)
                 self.tree_all.update(records)
                 while len(self.tree_all) > 4000:
                     self.tree_all.popitem(last=False)

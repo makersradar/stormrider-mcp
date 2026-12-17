@@ -242,12 +242,19 @@ class HubVision:
                 "grab_ms": round((time.perf_counter() - t0) * 1000, 1)}
         return img, (box[0], box[1]), info
 
-    def _uia_nodes(self, origin, size) -> Optional[List[Dict[str, Any]]]:
-        """Nodes of the last tree dump (if fresh) in image coordinates."""
+    def _uia_nodes(self, origin, size, hwnd: Optional[int]) -> Optional[List[Dict[str, Any]]]:
+        """Nodes of a fresh tree dump OF THIS WINDOW in image coordinates (a tree of another window could name an
+        element that only lies at the same place). Screen grabs use the tree of the window in front."""
+        if not hwnd:
+            try:
+                hwnd = int(user32.GetForegroundWindow() or 0)
+            except Exception:
+                hwnd = 0
         with self.hub.lock:
-            if time.time() - self.hub.tree_ts > TREE_FRESH_S:
+            ts, records = self.hub.tree_by_hwnd.get(int(hwnd or 0), (0.0, {}))
+            if not records or time.time() - ts > TREE_FRESH_S:
                 return None
-            recs = list(self.hub.tree_records.values())
+            recs = list(records.values())
         out = []
         for r in recs:
             n = r.get("node") or {}
@@ -272,7 +279,7 @@ class HubVision:
         img, origin, info = self.grab(window, region)
         if img is None:
             return info
-        uia = self._uia_nodes(origin, img.size) if "uia" in use else None
+        uia = self._uia_nodes(origin, img.size, (info.get("window") or {}).get("hwnd")) if "uia" in use else None
         with self._lock:  # one model query at a time (Ollama serializes anyway)
             res = rv.find(img, query, uia_nodes=uia, use=use, mode=mode)
         if res.get("ok"):

@@ -9,6 +9,10 @@
 - Hub, widget and Ollama are one unit: the hub starts `ollama serve` (hidden) when Ollama is installed but not
   running, and stops it again on exit; an Ollama it did not start is never touched (`REFLEX_OLLAMA_AUTOSTART=0`
   turns this off). Without Ollama, find/describe/check say how to install it instead of "connection refused".
+- Fix: `reflex_find` could take a UI Automation element from the tree of another window (dumped up to 3 s before)
+  when it lay at the same place; trees are now kept per window and find only uses the tree of the window it looks at.
+- Fix: two tree dumps at the same time (several MCP clients, voice) could hand out the same element ids, so one
+  overwrote the other; each dump now reserves its id range up front. Both found and reproduced in an outside review.
 - Voice: keep talking while Stormrider works. A correction ("use Firefox, not Edge") or a further task reaches the
   running task before its next step, a short "stop" / "abbrechen" cancels it (Esc Esc stays the hard stop), and
   speech is transcribed while the agent keeps working. Nothing said is lost: what comes after the last step runs next.
