@@ -4,6 +4,7 @@
     stormrider setup --yes        # no questions (CI, scripts)
     stormrider setup --skip-ollama | --skip-detector | --force
     stormrider setup --tts qwen   # optional: natural local voice for `stormrider voice` (NVIDIA GPU, ~5 GB disk)
+    stormrider setup --tts zonos  # optional: local voice without a GPU (CPU, ~2 GB disk, ~2 GB RAM)
 
 1. GUI-grounding model (MAI-UI 2B) via Ollama: `ollama pull maternion/mai-ui:2b`.
    Ollama itself is not installed for you: https://ollama.com/download (or `winget install Ollama.Ollama`).
@@ -13,6 +14,8 @@
    Stormrider; you download them from the original source under their license.
 3. Optional (--tts qwen): Qwen3-TTS (Apache-2.0) with faster-qwen3-tts (MIT) in its own environment
    %LOCALAPPDATA%\\stormrider-mcp\\tts-qwen (PyTorch with CUDA), used by `stormrider voice --tts qwen`.
+4. Optional (--tts zonos): ZONOS3 Mini (Apache-2.0) with llama.cpp's CPU build (MIT), both pinned by SHA-256, into
+   %LOCALAPPDATA%\\stormrider-mcp\\tts-zonos, used by `stormrider voice --tts zonos`. No GPU and no PyTorch.
 """
 
 from __future__ import annotations
@@ -229,6 +232,77 @@ def setup_tts_qwen(yes: bool, force: bool = False) -> bool:
             p.kill()
 
 
+def _sha256(path: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _fetch_checked(item: dict, dest: Path) -> bool:
+    """Download to dest.part, check size and SHA-256 against the pinned values, then move into place."""
+    part = dest.with_name(dest.name + ".part")
+    _say(f"downloading {item['url']}")
+    _download(item["url"], part)
+    if part.stat().st_size != item["size"] or _sha256(part) != item["sha256"]:
+        part.unlink(missing_ok=True)
+        _say(f"{dest.name}: size or SHA-256 does not match the pinned release; nothing installed")
+        return False
+    part.replace(dest)
+    return True
+
+
+def setup_tts_zonos(yes: bool, force: bool = False) -> bool:
+    """llama.cpp CPU build + ZONOS3 Mini GGUF (~2 GB), both pinned by SHA-256, then a test sentence. No GPU needed."""
+    import zipfile
+    import reflex_tts_zonos as z
+    if os.name != "nt":
+        _say("the ZONOS3 voice is set up for Windows only")
+        return False
+    root = z.env_dir()
+    if z.installed(root) and not force:
+        _say(f"ZONOS3 voice already there: {root}")
+    else:
+        print(z.LICENSE_NOTE, flush=True)
+        if not _ask(f"Download the ZONOS3 Mini voice (CPU, no GPU needed; llama.cpp 28 MB + model 2.0 GB) into {root}?",
+                    yes):
+            return False
+        (root / "model").mkdir(parents=True, exist_ok=True)
+        for f in z.MODEL_FILES:
+            dest = z.model_path(f["name"], root)
+            if dest.is_file() and dest.stat().st_size == f["size"] and _sha256(dest) == f["sha256"] and not force:
+                _say(f"{f['name']}: already there")
+            elif not _fetch_checked(f, dest):
+                return False
+        zdest = root / z.LLAMA_ZIP["name"]
+        if not _fetch_checked(z.LLAMA_ZIP, zdest):
+            return False
+        bindir = root / "bin"
+        shutil.rmtree(bindir, ignore_errors=True)
+        with zipfile.ZipFile(zdest) as zf:
+            zf.extractall(bindir)
+        zdest.unlink(missing_ok=True)
+        if not z.server_exe(root).is_file():
+            _say("llama-server.exe is missing from the llama.cpp package; nothing installed")
+            return False
+    _say("starting the voice and saying a test sentence ...")
+    sp = z.ZonosSpeaker("de", root=root)
+    try:
+        ok = sp.say("Hallo, ich bin Stormrider. Die Sprachausgabe ist bereit.")
+        last = sp.info.get("last", {})
+        if ok:
+            _say(f"ZONOS3 voice ready: loaded in {sp.info.get('load_s')} s, voice {sp.info.get('voice')}, "
+                 f"first audio after {last.get('first_ms')} ms. Use: stormrider voice --tts zonos")
+        else:
+            _say(f"ZONOS3 voice did not speak: {last.get('error') or 'the server did not start'} "
+                 f"(log: %LOCALAPPDATA%\\stormrider-mcp\\tts-zonos.log)")
+        return ok
+    finally:
+        sp.close()
+
+
 def _restart_hub() -> None:
     try:
         import reflex_client
@@ -247,11 +321,14 @@ def run(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--skip-detector", action="store_true")
     p.add_argument("--force", action="store_true", help="re-create the icon detector even if present")
     p.add_argument("--dest", default=None, help=argparse.SUPPRESS)
-    p.add_argument("--tts", choices=["qwen"], default=None,
-                   help="only set up a local voice for `stormrider voice`: qwen = Qwen3-TTS (NVIDIA GPU)")
+    p.add_argument("--tts", choices=["qwen", "zonos"], default=None,
+                   help="only set up a local voice for `stormrider voice`: qwen = Qwen3-TTS (NVIDIA GPU, best quality), "
+                        "zonos = ZONOS3 Mini (CPU, no GPU needed)")
     a = p.parse_args(argv)
     if a.tts == "qwen":
         return 0 if setup_tts_qwen(a.yes, a.force) else 1
+    if a.tts == "zonos":
+        return 0 if setup_tts_zonos(a.yes, a.force) else 1
     ok = True
     if not a.skip_ollama:
         ok &= setup_ollama(a.yes)

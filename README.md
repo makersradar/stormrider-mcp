@@ -221,10 +221,17 @@ use a local model (`ollama:…`) for those tasks.
   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache-2.0) with
   [faster-qwen3-tts](https://github.com/andimarafioti/faster-qwen3-tts) (MIT, CUDA graphs) into its own environment
   (`%LOCALAPPDATA%\stormrider-mcp\tts-qwen`, ~5 GB, PyTorch never enters Stormrider's own environment). `stormrider
-  voice` then speaks with it automatically (`--tts qwen|windows`, `--voice serena`). Measured on an RTX 4090: first
+  voice` then speaks with it automatically (`--tts qwen|zonos|windows`, `--voice serena`). Measured on an RTX 4090: first
   audio after ~0.2 s, ~4x faster than real time, 2.2 GB VRAM (capped at 3 GB, `STORMRIDER_TTS_VRAM_GB`), loading
-  ~15 s at start. Without it, or if it fails, answers use the Windows voice. Choose the microphone with
-  `--mic "USB Audio"` (`--mic list` shows all).
+  ~15 s at start.
+- **Local voice without a GPU (optional):** `stormrider setup --tts zonos` downloads
+  [ZONOS3 Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) (Zyphra, Apache-2.0, as GGUF from ggml-org) and the CPU
+  build of [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), both pinned and checked by SHA-256, into
+  `%LOCALAPPDATA%\stormrider-mcp\tts-zonos` (~2 GB, no PyTorch). Voices per language, e.g. Wolfgang (default) and
+  Liesel in German (`--voice liesel`). Measured on a desktop CPU: ~4x faster than real time with 16 threads, ~2.9x with 4
+  (`STORMRIDER_TTS_THREADS`), ~2.1 GB RAM, loads in about a second, streamed as it is generated. `--tts auto` takes
+  Qwen3-TTS if set up, then ZONOS3. Without either, or if one fails, answers use the Windows voice. Choose the
+  microphone with `--mic "USB Audio"` (`--mic list` shows all).
 - The built-in agent uses the same tools and safety as the MCP server (moving the mouse pauses it, Esc Esc stops
   it), works on compact text results and is never given the webcam or screenshots.
 - Speed depends on the model. Measured on Windows Calculator tasks (RTX 4090), local models at 8k context:

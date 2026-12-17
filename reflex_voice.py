@@ -4,7 +4,8 @@
     stormrider voice --model ollama:qwen3-vl:4b-instruct --key f9 --lang de
 
 Hold the push-to-talk key (default F9) while you speak, release to send. Speech recognition runs locally
-(faster-whisper, GPU if available, else CPU); the answer is spoken with the Windows voice. Audio never
+(faster-whisper, GPU if available, else CPU); the answer is spoken with a local voice (Qwen3-TTS or ZONOS3, see
+`stormrider setup --tts`) or the Windows voice. Audio never
 leaves the PC; only the transcribed text goes to the model you chose. Esc Esc stops the agent as usual,
 Ctrl+C ends voice mode.
 
@@ -160,8 +161,9 @@ class Speaker:
                 pass
 
 
-def make_speaker(kind: str, language: Optional[str], voice: str, enabled: bool = True):
-    """--tts auto: Qwen3-TTS when `stormrider setup --tts qwen` was run, else the Windows voice."""
+def make_speaker(kind: str, language: Optional[str], voice: Optional[str], enabled: bool = True):
+    """--tts auto: Qwen3-TTS if `stormrider setup --tts qwen` was run, else ZONOS3 if `--tts zonos` was run,
+    else the Windows voice."""
     if not enabled:
         return Speaker(language, enabled=False), "off"
     if kind in ("auto", "qwen"):
@@ -171,9 +173,20 @@ def make_speaker(kind: str, language: Optional[str], voice: str, enabled: bool =
         except Exception:
             py = None
         if py:
-            return QwenSpeaker(str(py), language, voice), f"qwen3-tts ({voice})"
+            v = voice or "serena"
+            return QwenSpeaker(str(py), language, v), f"qwen3-tts ({v})"
         if kind == "qwen":
             print("[voice] Qwen3-TTS is not set up; run: stormrider setup --tts qwen   (using the Windows voice)")
+    if kind in ("auto", "zonos"):
+        try:
+            import reflex_tts_zonos
+            ok = reflex_tts_zonos.installed()
+        except Exception:
+            ok = False
+        if ok:
+            return reflex_tts_zonos.ZonosSpeaker(language, voice), f"zonos3 ({voice or 'default for the language'})"
+        if kind == "zonos":
+            print("[voice] the ZONOS3 voice is not set up; run: stormrider setup --tts zonos   (using the Windows voice)")
     return Speaker(language), "windows"
 
 
@@ -232,10 +245,12 @@ def run(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--whisper", default="auto", help="whisper model: auto (large-v3-turbo on an NVIDIA GPU, small on CPU), "
                                                       "tiny, base, small, medium, large-v3-turbo")
     p.add_argument("--no-speak", action="store_true", help="print answers only, do not read them aloud")
-    p.add_argument("--tts", default="auto", choices=["auto", "qwen", "windows"],
+    p.add_argument("--tts", default="auto", choices=["auto", "qwen", "zonos", "windows"],
                    help="voice output: qwen = natural local voice (stormrider setup --tts qwen, NVIDIA GPU), "
-                        "windows = built-in Windows voice, auto = qwen if set up (default)")
-    p.add_argument("--voice", default="serena", help="Qwen3-TTS speaker (default serena)")
+                        "zonos = local voice without a GPU (stormrider setup --tts zonos), "
+                        "windows = built-in Windows voice, auto = qwen, then zonos, if set up (default)")
+    p.add_argument("--voice", default=None, help="speaker: Qwen3-TTS e.g. serena (default), ZONOS3 e.g. wolfgang or "
+                                                 "liesel (default: a voice for --lang)")
     p.add_argument("--mic", default=None, help="microphone: index or part of its name, e.g. \"USB Audio CODEC\" "
                                                "(default: Windows default input); --mic list shows all")
     a = p.parse_args(argv)
@@ -282,7 +297,8 @@ def run(argv: Optional[List[str]] = None) -> int:
     print(f"[voice] loading speech recognition ({a.whisper}) ...", flush=True)
     stt = Transcriber(a.whisper, a.lang)
     speaker, tts_name = make_speaker(a.tts, a.lang, a.voice, enabled=not a.no_speak)
-    fallback = Speaker(a.lang, enabled=not a.no_speak) if isinstance(speaker, QwenSpeaker) else None
+    local_voice = hasattr(speaker, "close")  # Qwen3-TTS or ZONOS3: a separate process that can fail
+    fallback = Speaker(a.lang, enabled=not a.no_speak) if local_voice else None
     print(f"[voice] ready: hold {a.key.upper()} and speak, release to send. Model {agent.llm.name}, "
           f"speech: {stt.name} on {stt.device}, mic: {mic_name}, voice: {tts_name}. Esc Esc stops an action, Ctrl+C quits.", flush=True)
     try:
@@ -305,11 +321,11 @@ def run(argv: Optional[List[str]] = None) -> int:
             if res.get("instant") and res.get("ok") and res["instant"] != "launch":
                 continue  # scrolled / pressed / typed: you see it happen, no need to hear it
             if speaker.say(res["text"]) is False and fallback is not None:
-                fallback.say(res["text"])  # Qwen voice failed -> Windows voice
+                fallback.say(res["text"])  # local voice failed -> Windows voice
     except KeyboardInterrupt:
         print("\n[voice] bye")
     finally:
-        if isinstance(speaker, QwenSpeaker):
+        if local_voice:
             speaker.close()
         if started_hub:
             try:

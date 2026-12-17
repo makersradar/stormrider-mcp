@@ -6,6 +6,10 @@
 - Foreground clicks on items UI Automation can only "select" (radio buttons, list/tab/tree items) use a real click:
   apps such as Paint report the selection as done and ignore it. Background mode still selects through UIA.
 - README: demo of Stormrider drawing its own logo in Paint (`docs/demo_logo.gif`).
+- Voice: optional **local voice without a GPU**, `stormrider setup --tts zonos`: ZONOS3 Mini (Apache-2.0) on the CPU
+  with llama.cpp's `llama-server` (MIT), both downloaded from their sources and pinned by SHA-256. Streamed, ~4x faster
+  than real time on a desktop CPU (2.9x with 4 threads), ~2.1 GB RAM. `stormrider voice --tts zonos`, `--voice wolfgang` (German default) or `liesel`;
+  `--tts auto` uses Qwen3-TTS if set up, then ZONOS3, then the Windows voice.
 
 ## 0.5.0 — 2026-12-16
 - Agent: **instant commands** (German and English) run without a model: scroll, page up/down, tabs, zoom, undo,
