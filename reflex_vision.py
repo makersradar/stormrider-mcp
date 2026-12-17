@@ -15,6 +15,7 @@ in pixel coordinates of the given image. Nothing is written to disk; nothing lea
 Engines load lazily; a missing engine only removes its layer. Configure via env:
     REFLEX_VLM_MODEL   (default maternion/mai-ui:2b)
     REFLEX_OLLAMA      (default http://127.0.0.1:11434)
+    REFLEX_OLLAMA_AUTOSTART  (default 1: start `ollama serve` when it is installed but not running)
     REFLEX_DETECTOR    (path to OmniParser icon_detect model.onnx)
 """
 
@@ -30,6 +31,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -243,6 +245,85 @@ def _b64(img: Image.Image, max_side: Optional[int]) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
+# ------------------------------------------------------------------ Ollama: started with Stormrider when needed
+_OLLAMA_PROC = None
+_OLLAMA_LOCK = threading.Lock()
+
+
+def ollama_exe() -> Optional[str]:
+    import shutil
+    exe = shutil.which("ollama")
+    if exe:
+        return exe
+    for root in (os.environ.get("LOCALAPPDATA"), os.environ.get("ProgramFiles")):
+        if root:
+            for p in (Path(root) / "Programs" / "Ollama" / "ollama.exe", Path(root) / "Ollama" / "ollama.exe"):
+                if p.is_file():
+                    return str(p)
+    return None
+
+
+def ollama_up(base: str = OLLAMA, timeout: float = 1.0) -> bool:
+    try:
+        with urllib.request.urlopen(base + "/api/version", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def ensure_ollama(base: str = OLLAMA, wait_s: float = 20.0) -> Dict[str, Any]:
+    """Make sure Ollama answers. If it is installed but not running (and runs on this PC), start `ollama serve`
+    hidden; Stormrider stops it again on exit (stop_ollama). Never touches an Ollama it did not start."""
+    global _OLLAMA_PROC
+    if ollama_up(base):
+        return {"ok": True, "started": False}
+    local = re.match(r"https?://(127\.0\.0\.1|localhost)(:11434)?/?$", base) is not None
+    if not local or os.environ.get("REFLEX_OLLAMA_AUTOSTART", "1") == "0":
+        return {"ok": False, "error": f"Ollama is not reachable at {base}"}
+    exe = ollama_exe()
+    if not exe:
+        return {"ok": False, "error": "Ollama is not installed (https://ollama.com/download, or: winget install "
+                                      "Ollama.Ollama); finding things by image needs it"}
+    import subprocess
+    import tempfile
+    with _OLLAMA_LOCK:
+        if _OLLAMA_PROC is None or _OLLAMA_PROC.poll() is not None:
+            log = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "stormrider-mcp" / "ollama.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            _OLLAMA_PROC = subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=open(log, "w"),
+                                            stderr=subprocess.STDOUT,
+                                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    end = time.time() + wait_s
+    while time.time() < end:
+        if ollama_up(base):
+            return {"ok": True, "started": True}
+        if _OLLAMA_PROC.poll() is not None:
+            break
+        time.sleep(0.25)
+    return {"ok": False, "error": "Ollama was started but does not answer (see %LOCALAPPDATA%\\stormrider-mcp\\ollama.log)"}
+
+
+def stop_ollama() -> None:
+    """Stop the Ollama server only if Stormrider started it."""
+    global _OLLAMA_PROC
+    with _OLLAMA_LOCK:
+        p, _OLLAMA_PROC = _OLLAMA_PROC, None
+    if p is not None and p.poll() is None:
+        try:
+            p.terminate()
+            p.wait(timeout=10)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+
+
+def _refused(exc: BaseException) -> bool:
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, ConnectionRefusedError) or getattr(reason, "winerror", None) == 10061
+
+
 class Vlm:
     def __init__(self, model: str = VLM_MODEL, base: str = OLLAMA, max_side: Optional[int] = None):
         self.model, self.base = model, base
@@ -257,7 +338,15 @@ class Vlm:
             body["options"]["num_gpu"] = 0  # run the VLM on the CPU only (no GPU / to measure weak machines)
         req = urllib.request.Request(self.base + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
-        r = json.load(urllib.request.urlopen(req, timeout=timeout))
+        try:
+            r = json.load(urllib.request.urlopen(req, timeout=timeout))
+        except urllib.error.URLError as exc:
+            if not _refused(exc):
+                raise
+            st = ensure_ollama(self.base)  # not running: start it once, then retry
+            if not st.get("ok"):
+                raise RuntimeError(st["error"]) from None
+            r = json.load(urllib.request.urlopen(req, timeout=max(timeout, 60.0)))  # first call loads the model
         return {"text": r.get("message", {}).get("content", ""), "prompt_tokens": r.get("prompt_eval_count")}
 
     def _point_once(self, img: Image.Image, instruction: str):

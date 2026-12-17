@@ -764,6 +764,16 @@ class Hub:
             self.event("safety", "input monitor installed" if ok else "input monitor NOT installed")
         except Exception as exc:
             self.event("safety", f"input monitor error: {exc!r}")
+        if self.vision is not None:  # hub, widget and Ollama are one unit: start Ollama now if it is not running
+            def _ollama():
+                try:
+                    import reflex_vision
+                    st = reflex_vision.ensure_ollama()
+                    self.event("vision", "Ollama started" if st.get("started") else
+                               ("Ollama running" if st.get("ok") else st.get("error", "Ollama unavailable")))
+                except Exception as exc:
+                    self.event("vision", f"Ollama check failed: {exc!r}")
+            threading.Thread(target=_ollama, daemon=True, name="ollama").start()
         if self.vision is not None and os.environ.get("REFLEX_VISION_WARMUP", "1") != "0":
             self.vision.warmup_async()
         self.event("hub", f"started pid {os.getpid()} on :{self.port}")
@@ -801,6 +811,11 @@ class Hub:
         try:
             if self.vision is not None:
                 self.vision.close()
+        except Exception:
+            pass
+        try:  # only an Ollama this hub started itself
+            if "reflex_vision" in sys.modules:
+                sys.modules["reflex_vision"].stop_ollama()
         except Exception:
             pass
         try:

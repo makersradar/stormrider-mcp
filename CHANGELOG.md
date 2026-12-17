@@ -6,6 +6,12 @@
 - Foreground clicks on items UI Automation can only "select" (radio buttons, list/tab/tree items) use a real click:
   apps such as Paint report the selection as done and ignore it. Background mode still selects through UIA.
 - README: demo of Stormrider drawing its own logo in Paint (`docs/demo_logo.gif`).
+- Hub, widget and Ollama are one unit: the hub starts `ollama serve` (hidden) when Ollama is installed but not
+  running, and stops it again on exit; an Ollama it did not start is never touched (`REFLEX_OLLAMA_AUTOSTART=0`
+  turns this off). Without Ollama, find/describe/check say how to install it instead of "connection refused".
+- Fix: reading or finding in a window that is not in front (`reflex_read`/`reflex_find` with a window title) failed
+  with `OverflowError: int too long to convert`: 64-bit GDI handles were passed as 32-bit ints when the window had
+  to render itself off-screen. This may also have crashed the hub now and then.
 - Voice: optional **local voice without a GPU**, `stormrider setup --tts zonos`: ZONOS3 Mini (Apache-2.0) on the CPU
   with llama.cpp's `llama-server` (MIT), both downloaded from their sources and pinned by SHA-256. Streamed, ~4x faster
   than real time on a desktop CPU (2.9x with 4 threads), ~2.1 GB RAM. `stormrider voice --tts zonos`, `--voice wolfgang` (German default) or `liesel`;

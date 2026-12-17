@@ -34,8 +34,8 @@ def _dpi_aware() -> None:
 
 def window_rect(hwnd: int) -> Optional[Tuple[int, int, int, int]]:
     r = wintypes.RECT()
-    if ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(r), ctypes.sizeof(r)) != 0:
-        if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+    if ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(hwnd), 9, ctypes.byref(r), ctypes.sizeof(r)) != 0:
+        if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r)):
             return None
     if r.right - r.left < 8 or r.bottom - r.top < 8:
         return None
@@ -61,6 +61,23 @@ def print_window(hwnd: int, box):
     `box` (screen px) or None when the window cannot render itself (then it is all black)."""
     from PIL import Image
     gdi = ctypes.windll.gdi32
+    # Handles are 64-bit: without these signatures ctypes passes them as 32-bit ints ("int too long to convert",
+    # or a truncated handle). windll objects are shared process-wide, so this also matches reflex_gdi's signatures.
+    gdi.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    gdi.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    gdi.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    gdi.CreateCompatibleDC.restype = wintypes.HDC
+    gdi.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    gdi.SelectObject.restype = wintypes.HGDIOBJ
+    gdi.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    gdi.DeleteDC.argtypes = [wintypes.HDC]
+    gdi.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+                              ctypes.c_void_p, wintypes.UINT]
+    user32.GetDC.argtypes = [wintypes.HWND]
+    user32.GetDC.restype = wintypes.HDC
+    user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+    user32.PrintWindow.restype = wintypes.BOOL
     wr = wintypes.RECT()
     if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(wr)):
         return None
@@ -123,7 +140,7 @@ def resolve_window(window: Any) -> Tuple[Optional[int], str]:
     if not h:
         return 0, ""
     buf = ctypes.create_unicode_buffer(256)
-    user32.GetWindowTextW(h, buf, 256)
+    user32.GetWindowTextW(ctypes.c_void_p(h), buf, 256)
     return h, buf.value
 
 
@@ -196,7 +213,7 @@ class HubVision:
             if hwnd is None:
                 box = virtual_screen()
             else:
-                if user32.IsIconic(hwnd):
+                if user32.IsIconic(ctypes.c_void_p(hwnd)):
                     return None, None, {"ok": False, "error": f"window is minimized: {title!r}"}
                 box = window_rect(hwnd)
                 if not box:
