@@ -20,7 +20,11 @@ import time
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
 
-_SKIP_IF_NAMELESS = {"Pane", "Group", "Custom", "Unknown", "Image", "Thumb"}
+_SKIP_IF_NAMELESS = {"Pane", "Group", "Custom", "Unknown", "Image", "Thumb", "Text"}
+# Long lists (mail inboxes, file lists, feeds) would fill the whole budget before the fields after them: keep the
+# first MAX_LIST_ITEMS items of each container and count the rest.
+_LIST_ITEMS = {"ListItem", "DataItem", "TreeItem", "TabItem"}
+MAX_LIST_ITEMS = 30
 
 
 def available() -> bool:
@@ -146,11 +150,13 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
     records: Dict[str, Any] = {}
     password_rects: List[List[int]] = []
     truncated = False
-    queue: deque = deque([(root, 0)])
+    queue: deque = deque([(root, 0, "")])  # (control, depth, name of the nearest named ancestor)
+    list_skipped = 0
     seen_handles = set()
 
     while queue:
-        ctrl, depth = queue.popleft()
+        ctrl, depth, parent_name = queue.popleft()
+        name = parent_name
         if depth > 0 and len(nodes) >= max_nodes:
             truncated = True
             break
@@ -168,7 +174,9 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
                     pass
                 name = name[:120]
                 bbox = _bbox(ctrl)
-                add = bool(bbox) and not (role in _SKIP_IF_NAMELESS and not name)
+                # web pages repeat every item's text as Text children: skip text its named ancestor already says
+                dup_text = role == "Text" and bool(name) and bool(parent_name) and name in parent_name
+                add = bool(bbox) and not (role in _SKIP_IF_NAMELESS and not name) and not dup_text
                 if add:
                     is_pwd = False
                     if role in ("Edit", "Document"):
@@ -210,8 +218,22 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
                 kids = ctrl.GetChildren()
             except Exception:
                 kids = []
+            n_items = 0
             for k in kids:
-                queue.append((k, depth + 1))
+                if n_items >= MAX_LIST_ITEMS:
+                    try:
+                        if _role(k) in _LIST_ITEMS:
+                            list_skipped += 1
+                            continue
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        if _role(k) in _LIST_ITEMS:
+                            n_items += 1
+                    except Exception:
+                        pass
+                queue.append((k, depth + 1, (name or parent_name) if depth > 0 else ""))
 
     elapsed = round((time.perf_counter() - t0) * 1000.0, 1)
     result = {
@@ -219,6 +241,7 @@ def dump(window: Any = "foreground", max_depth: int = 6, max_nodes: int = 200,
         "window": {"title": title[:120], "hwnd": hwnd},
         "count": len(nodes),
         "truncated": truncated,
+        "list_items_skipped": list_skipped,  # items beyond the first MAX_LIST_ITEMS of a list (scroll or find them)
         "elapsed_ms": elapsed,
         "nodes": nodes,
         "password_rects": password_rects,

@@ -9,6 +9,9 @@
 - Hub, widget and Ollama are one unit: the hub starts `ollama serve` (hidden) when Ollama is installed but not
   running, and stops it again on exit; an Ollama it did not start is never touched (`REFLEX_OLLAMA_AUTOSTART=0`
   turns this off). Without Ollama, find/describe/check say how to install it instead of "connection refused".
+- Web pages in the element list: long lists (inboxes, feeds, file lists) keep their first 30 items per list, text that
+  only repeats its parent's name and nameless text are left out. A mail page with 120 messages went from 250+ elements
+  (cut off before the compose fields) to 78, so buttons and fields below the list are clicked by id, not by image search.
 - Fix: reading or finding in a window that is not in front (`reflex_read`/`reflex_find` with a window title) failed
   with `OverflowError: int too long to convert`: 64-bit GDI handles were passed as 32-bit ints when the window had
   to render itself off-screen. This may also have crashed the hub now and then.
