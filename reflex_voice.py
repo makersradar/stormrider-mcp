@@ -9,6 +9,9 @@ Hold the push-to-talk key (default F9) while you speak, release to send. Speech 
 leaves the PC; only the transcribed text goes to the model you chose. Esc Esc stops the agent as usual,
 Ctrl+C ends voice mode.
 
+You can keep talking while Stormrider works: a correction ("use Firefox, not Edge") or a further task reaches the
+running task before its next step, and a short "stop" / "abbrechen" cancels it (the next command runs normally).
+
 Needs: pip install "stormrider-mcp[voice]"  (faster-whisper + sounddevice)
 """
 
@@ -16,8 +19,11 @@ from __future__ import annotations
 
 import ctypes
 import os
+import queue
+import re
 from pathlib import Path
 import sys
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -236,6 +242,72 @@ def record_while_held(vk: int, max_s: float = 60.0, device: Optional[int] = None
     return audio
 
 
+_CANCEL = re.compile(r"^\W*(stopp?|halt|abbrechen|abbruch|brich (das )?ab|cancel|stop it|never ?mind|vergiss es)\W*$", re.I)
+
+
+def is_cancel(text: str) -> bool:
+    """A short 'stop' / 'abbrechen' while a task runs cancels it (Esc Esc stays the hard kill switch)."""
+    return bool(_CANCEL.match((text or "").strip()))
+
+
+class TaskRunner:
+    """Runs voice commands one after another in a worker thread, so listening goes on while Stormrider works.
+    A command while idle starts at once; while busy, a correction or further task goes to the running task (read
+    before its next step) and a short 'stop' cancels it."""
+
+    def __init__(self, agent, on_result) -> None:
+        self.agent, self.on_result = agent, on_result
+        self._tasks: "queue.Queue[Optional[str]]" = queue.Queue()
+        self._lock = threading.Lock()
+        self.busy = False
+        self._thread = threading.Thread(target=self._work, name="stormrider-tasks", daemon=True)
+        self._thread.start()
+
+    def accept(self, text: str) -> str:
+        """Returns what happened: 'started', 'cancel', 'added' or 'ignored'."""
+        with self._lock:
+            if not self.busy:
+                if is_cancel(text):
+                    return "ignored"  # nothing to stop
+                self.busy = True
+                self._tasks.put(text)
+                return "started"
+            if is_cancel(text):
+                self.agent.cancel()
+                self.agent.take_inputs()  # what was said before 'stop' is cancelled with it
+                print("[voice] cancelling the current task ...", flush=True)
+                return "cancel"
+            self.agent.add_input(text)
+        print("[voice] noted - Stormrider takes it into account at its next step", flush=True)
+        return "added"
+
+    def _work(self) -> None:
+        while True:
+            text = self._tasks.get()
+            if text is None:
+                return
+            try:
+                self.on_result(self.agent.run(text))
+            except Exception as e:  # one failed task must not end the voice session
+                print(f"[voice] task failed: {e!r}", flush=True)
+            with self._lock:  # what came after the model's last step (or while speaking) becomes the next task
+                late = self.agent.take_inputs()
+                if late:
+                    self._tasks.put(" ".join(late))
+                else:
+                    self.busy = not self._tasks.empty()
+
+    def wait_idle(self, timeout: float = 10.0) -> bool:
+        t0 = time.time()
+        while self.busy and time.time() - t0 < timeout:
+            time.sleep(0.01)
+        return not self.busy
+
+    def close(self) -> None:
+        self.agent.cancel()
+        self._tasks.put(None)
+
+
 def run(argv: Optional[List[str]] = None) -> int:
     import argparse
     p = argparse.ArgumentParser(prog="stormrider voice", description="talk to your PC (push-to-talk)")
@@ -301,30 +373,37 @@ def run(argv: Optional[List[str]] = None) -> int:
     fallback = Speaker(a.lang, enabled=not a.no_speak) if local_voice else None
     print(f"[voice] ready: hold {a.key.upper()} and speak, release to send. Model {agent.llm.name}, "
           f"speech: {stt.name} on {stt.device}, mic: {mic_name}, voice: {tts_name}. Esc Esc stops an action, Ctrl+C quits.", flush=True)
+    def speak(res: Dict[str, Any]) -> None:
+        if res.get("instant") and res.get("ok") and res["instant"] != "launch":
+            return  # scrolled / pressed / typed: you see it happen, no need to hear it
+        if speaker.say(res["text"]) is False and fallback is not None:
+            fallback.say(res["text"])  # local voice failed -> Windows voice
+
+    def report(res: Dict[str, Any]) -> None:
+        how = "instant" if res.get("instant") else f"{res['steps']} steps"
+        print(f"[stormrider] {res['text']}   ({how}, {res.get('seconds')} s)", flush=True)
+        speak(res)
+
+    runner = TaskRunner(agent, report)
     try:
         while True:
             while not key_down(vk):
                 time.sleep(0.03)
-            print("[voice] listening ...", flush=True)
+            print("[voice] listening ..." + (" (Stormrider keeps working)" if runner.busy else ""), flush=True)
             audio = record_while_held(vk, device=mic)
             if len(audio) < SAMPLE_RATE * 0.3:
                 continue
             t0 = time.time()
-            text = stt(audio)
+            text = stt(audio)  # transcribed while the agent keeps working
             if not text:
                 print("[voice] (nothing understood)", flush=True)
                 continue
             print(f"[you] {text}   ({time.time() - t0:.1f} s)", flush=True)
-            res = agent.run(text)
-            how = "instant" if res.get("instant") else f"{res['steps']} steps"
-            print(f"[stormrider] {res['text']}   ({how}, {res.get('seconds')} s)", flush=True)
-            if res.get("instant") and res.get("ok") and res["instant"] != "launch":
-                continue  # scrolled / pressed / typed: you see it happen, no need to hear it
-            if speaker.say(res["text"]) is False and fallback is not None:
-                fallback.say(res["text"])  # local voice failed -> Windows voice
+            runner.accept(text)
     except KeyboardInterrupt:
         print("\n[voice] bye")
     finally:
+        runner.close()
         if local_voice:
             speaker.close()
         if started_hub:

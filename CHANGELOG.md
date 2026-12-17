@@ -9,6 +9,9 @@
 - Hub, widget and Ollama are one unit: the hub starts `ollama serve` (hidden) when Ollama is installed but not
   running, and stops it again on exit; an Ollama it did not start is never touched (`REFLEX_OLLAMA_AUTOSTART=0`
   turns this off). Without Ollama, find/describe/check say how to install it instead of "connection refused".
+- Voice: keep talking while Stormrider works. A correction ("use Firefox, not Edge") or a further task reaches the
+  running task before its next step, a short "stop" / "abbrechen" cancels it (Esc Esc stays the hard stop), and
+  speech is transcribed while the agent keeps working. Nothing said is lost: what comes after the last step runs next.
 - Web pages in the element list: long lists (inboxes, feeds, file lists) keep their first 30 items per list, text that
   only repeats its parent's name and nameless text are left out. A mail page with 120 messages went from 250+ elements
   (cut off before the compose fields) to 78, so buttons and fields below the list are clicked by id, not by image search.

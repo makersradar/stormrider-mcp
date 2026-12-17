@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -147,6 +148,9 @@ class Agent:
         self._element_ids: set = set()   # ids the agent listed (only from windows it may work in)
         self._last_elements = ""
         self._slow_tree: set = set()     # hwnds whose tree is too slow for automatic lists
+        self._inputs: List[str] = []     # what the user said while a task runs (voice): read before the next step
+        self._inputs_lock = threading.Lock()
+        self._cancel = threading.Event()
         self.max_steps = max_steps
         self.on_event = on_event or (lambda kind, data: None)
         self.tools = agent_tools()
@@ -155,8 +159,47 @@ class Agent:
         self._opened: set = set()        # hwnds of windows this agent opened (typing allowed there, across turns)
         self._before_launch: set = set()  # top-level windows that existed when the agent pressed the Windows key
 
+    # ---------------------------------------------------------------- input while working
+    def add_input(self, text: str) -> None:
+        """The user said something while a task runs: the model reads it before its next step (a correction such as
+        'use Firefox, not Edge', or one more task). Thread-safe."""
+        with self._inputs_lock:
+            self._inputs.append(text)
+
+    def take_inputs(self) -> List[str]:
+        with self._inputs_lock:
+            out, self._inputs = self._inputs, []
+        return out
+
+    def cancel(self) -> None:
+        """Stop the running task before its next step (the user said 'stop'). Unlike Esc Esc this is not a kill
+        switch: the next command runs normally."""
+        self._cancel.set()
+
+    def _cancelled(self, task: str, steps: int, t0: float) -> Optional[Dict[str, Any]]:
+        if not self._cancel.is_set():
+            return None
+        self._cancel.clear()
+        return self._finish(task, False, "Abgebrochen." if re.search(r"[äöüß]|\b(der|die|das|und|ich|bitte)\b",
+                                                                    task.lower()) else "Cancelled.", steps, t0)
+
+    def _read_inputs(self, msgs: List[Dict[str, Any]]) -> str:
+        """Hand what the user said meanwhile to the model; returns the added text ('' if none)."""
+        said = self.take_inputs()
+        if not said:
+            return ""
+        text = " ".join(said)
+        msgs.append({"role": "user", "content": f"While you were working, the user said: \"{text}\"\n"
+                     "Take it into account right away: if it corrects or changes the current task, adapt and do not "
+                     "repeat what it rules out; if it is one more task, do it after the current one. Then answer both "
+                     "in one short reply."})
+        self._task += " " + text  # windows named there count as named by the user (typing / element lists)
+        self.on_event("input", {"text": text})
+        return text
+
     def run(self, task: str) -> Dict[str, Any]:
         reflex_client.ensure_hub()
+        self._cancel.clear()
         if _hub_mode() == "stopped":
             return {"ok": False, "text": "Stormrider is stopped (Esc Esc). Resume it from the widget first.", "steps": 0}
         t0, steps, nudges = time.time(), 0, 0
@@ -177,6 +220,12 @@ class Agent:
         self._last_window = "foreground"
         self._work_hwnd = getattr(self, "_work_hwnd", 0)
         for steps in range(1, self.max_steps + 1):
+            done = self._cancelled(task, steps - 1, t0)
+            if done:
+                return done
+            added = self._read_inputs(msgs)
+            if added:
+                task += " / " + added  # so the conversation history keeps it
             try:
                 out = self.llm.chat(msgs, self.tools)
             except LLMError as e:
@@ -204,12 +253,19 @@ class Agent:
                     continue
                 if missing:
                     return self._finish(task, False, "I could not confirm the result on the screen.", steps, t0)
+                with self._inputs_lock:
+                    late = bool(self._inputs)
+                if late:  # the user said more while the model was writing its answer: carry on with it
+                    continue
                 return self._finish(task, bool(out["text"].strip()), out["text"].strip() or
                                     "I stopped without a result.", steps, t0)
             for call in out["tool_calls"]:
                 name, args = call["name"], call["arguments"] if isinstance(call["arguments"], dict) else {}
                 if _hub_mode() == "stopped":
                     return self._finish(task, False, "Stopped by the user (Esc Esc).", steps, t0)
+                done = self._cancelled(task, steps, t0)
+                if done:
+                    return done
                 if name not in self.allowed:
                     res = {"content": [{"type": "text", "text": json.dumps({"error": f"tool {name} not available"})}],
                            "isError": True}
@@ -452,6 +508,8 @@ def print_events(kind: str, data: Dict[str, Any]) -> None:
     if kind == "tool":
         args = json.dumps(data["args"], ensure_ascii=False)
         print(f"  → {data['name']} {args[:160]}", flush=True)
+    elif kind == "input":
+        print(f"  + you meanwhile: {data['text']}", flush=True)
     elif kind == "result" and data["error"]:
         print(f"    ✗ {data['text'][:200]}", flush=True)
 
