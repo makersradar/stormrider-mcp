@@ -26,6 +26,10 @@
 - Agent: "take a screenshot" works. The picture is saved in `Pictures/Stormrider` on this PC and copied to the clipboard;
   the model only gets the file name. Only on request, and the model can no longer choose where files are written.
 - Voice: an answer that was already told on the way is not read aloud a second time. No error message after Ctrl+C.
+- Fix: text was hardly found or read in windows with slanted lines (3D views, CAD, charts), because Windows OCR took the
+  window for a rotated page. Such windows are now read in tiles (a Blender window: 26 of 26 labels instead of 3).
+- Finding and reading text in large windows is 2-3 times faster (4K window: about 80-110 ms instead of 200-270 ms):
+  the tiles are read in parallel.
 - Fix: typing had no effect in programs with their own input handling, e.g. Blender. Text is now typed with real key
   presses for the keyboard layout of the window (incl. AltGr and Caps Lock); only characters the keyboard has no single
   key press for, like emoji, are still sent as Unicode.

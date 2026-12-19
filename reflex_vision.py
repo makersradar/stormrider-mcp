@@ -27,6 +27,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import threading
 import time
@@ -94,15 +95,133 @@ def _result(bbox, conf, source, t0, **detail):
 
 
 # ------------------------------------------------------------------ OCR (Windows.Media.Ocr)
+SKEW_DEG = 1.0       # UI text is never rotated: a larger angle means Windows OCR was misled by slanted lines
+TILE = (1000, 1030)  # large pictures are read in tiles of about this size, several at once
+TILE_FROM_PX = 1_700_000  # below this one pass is as fast
+TILE_OVERLAP = 120   # px a tile sees beyond its own area, so that words on a border are complete in one tile
+OCR_WORKERS = max(1, min(8, (os.cpu_count() or 2) // 2))
+
+
+def _n_chars(lines) -> int:
+    return sum(len(w["text"]) for ln in lines for w in ln["words"])
+
+
+def _line(words) -> Dict[str, Any]:
+    return {"text": " ".join(w["text"] for w in words), "bbox": _union([w["bbox"] for w in words]), "words": words}
+
+
+def _join_rows(parts):
+    """Put lines that were cut at a vertical tile border together again (same height, a word gap apart)."""
+    out: List[Dict[str, Any]] = []
+    for ln in sorted(parts, key=lambda l: l["bbox"][0]):
+        x, y, _w, h = ln["bbox"]
+        for o in out:
+            ox, oy, ow, oh = o["bbox"]
+            small = min(h, oh)
+            if o["tile"] != ln["tile"] and -2 <= x - (ox + ow) <= 0.8 * small and \
+                    abs((y + h / 2) - (oy + oh / 2)) < 0.4 * small:
+                o.update(_line(o["words"] + ln["words"]), tile=ln["tile"])
+                break
+        else:
+            out.append(dict(ln))
+    return [{k: ln[k] for k in ("text", "bbox", "words")} for ln in sorted(out, key=lambda l: (l["bbox"][1], l["bbox"][0]))]
+
+
+def _tiles(area, nx: int, ny: int):
+    x0, y0, x1, y1 = area
+    w, h = x1 - x0, y1 - y0
+    return [(x0 + w * i // nx, y0 + h * j // ny, x0 + w * (i + 1) // nx, y0 + h * (j + 1) // ny)
+            for j in range(ny) for i in range(nx)]
+
+
+def ocr_tiled(recognize, img: Image.Image, full: Optional[Dict[str, Any]] = None, pmap=map) -> Dict[str, Any]:
+    """Read a picture in tiles with `recognize(part)`, several at once (`pmap`).
+
+    Faster than one pass for a large window, and robust: slanted edges in a picture (a 3D view, CAD, a chart) make
+    Windows OCR take the page for rotated and straighten it, and nearly all text is lost. In tiles only those with the
+    edges are affected; they are read once more in quarters. If most tiles are rotated it may really be a rotated page
+    (a photo): then one pass over everything (`full`, if already done) wins if it gives more text."""
+    W, H = img.size
+
+    def look(area):
+        ox, oy = max(0, area[0] - TILE_OVERLAP), max(0, area[1] - TILE_OVERLAP)
+        ex, ey = min(W, area[2] + TILE_OVERLAP), min(H, area[3] + TILE_OVERLAP)
+        return area, (ox, oy, ex, ey), recognize(img.crop((ox, oy, ex, ey)))
+
+    def rotated(r):
+        return abs(r.get("text_angle") or 0.0) > SKEW_DEG
+
+    nx, ny = max(1, math.ceil(W / TILE[0])), max(1, math.ceil(H / TILE[1]))
+    if nx * ny < 2:
+        nx = ny = 2  # a small picture only gets here because it looked rotated
+    first = list(pmap(look, _tiles((0, 0, W, H), nx, ny)))
+    again = [a for t in first if rotated(t[2]) for a in _tiles(t[0], 2, 2)]
+    done = [t for t in first if not rotated(t[2])] + list(pmap(look, again))
+
+    parts, cut = [], []
+    for n, (area, seen, r) in enumerate(done):
+        for ln in r["lines"]:
+            words = []
+            for w in ln["words"]:
+                bx, by, bw, bh = w["bbox"]
+                bx, by = bx + seen[0], by + seen[1]
+                if not (area[0] <= bx + bw / 2 < area[2] and area[1] <= by + bh / 2 < area[3]):
+                    continue  # the neighbour reads it
+                near = 2 + 0.3 * bh  # the gap to a half cut letter
+                if (bx <= seen[0] + near and seen[0] > 0) or (bx + bw >= seen[2] - near and seen[2] < W):
+                    cut.append([bx, by, bw, bh])  # longer than the overlap (a headline): read it in one piece below
+                else:
+                    words.append({"text": w["text"], "bbox": [bx, by, bw, bh]})
+            if words:
+                parts.append(dict(_line(words), tile=n))
+
+    def whole(box):
+        bx, by, bw, bh = box
+        ox, oy = int(max(0, bx - 600)), int(max(0, by - bh))
+        r = recognize(img.crop((ox, oy, int(min(W, bx + bw + 600)), int(min(H, by + 2 * bh)))))
+        return [{"text": w["text"], "bbox": [w["bbox"][0] + ox, w["bbox"][1] + oy, *w["bbox"][2:]]}
+                for ln in r["lines"] for w in ln["words"]]
+
+    got = set()
+    for n, words in enumerate(pmap(whole, cut)):
+        bx, by, bw, bh = cut[n]
+        for w in words:
+            x, y, ww, wh = w["bbox"]
+            key = (w["text"], round(x / 8), round(y / 8))
+            if min(x + ww, bx + bw) - max(x, bx) > 0 and abs((y + wh / 2) - (by + bh / 2)) < bh / 2 and key not in got:
+                got.add(key)
+                parts.append(dict(_line([w]), tile=-1 - n))
+
+    if 2 * sum(rotated(t[2]) for t in first) > len(first):
+        full = full or recognize(img)
+    if full and _n_chars(parts) <= _n_chars(full["lines"]):
+        return full
+    lines = _join_rows(parts)
+    return {"text": " ".join(ln["text"] for ln in lines), "lines": lines, "text_angle": 0.0, "tiled": True}
+
+
 class Ocr:
     def __init__(self):
-        self._busy = threading.Lock()
         from winrt.windows.media.ocr import OcrEngine
-        self.engine = OcrEngine.try_create_from_user_profile_languages()
-        if self.engine is None:
-            raise RuntimeError("no OCR language installed")
+        # one OcrEngine allows a single RecognizeAsync at a time ("Another RecognizeAsync operation is already
+        # running" when read/find/warmup overlap) -> every recognition borrows its own engine
+        self._engines: "queue.Queue" = queue.Queue()
+        for _ in range(OCR_WORKERS):
+            engine_ = OcrEngine.try_create_from_user_profile_languages()
+            if engine_ is None:
+                raise RuntimeError("no OCR language installed")
+            self._engines.put(engine_)
+        self._pool = ThreadPoolExecutor(max_workers=OCR_WORKERS, thread_name_prefix="reflex-ocr")
 
     def __call__(self, img: Image.Image) -> Dict[str, Any]:
+        if img.width * img.height >= TILE_FROM_PX:
+            return ocr_tiled(self._recognize, img, pmap=self._pool.map)
+        res = self._recognize(img)
+        if abs(res["text_angle"] or 0.0) > SKEW_DEG:
+            res = ocr_tiled(self._recognize, img, res, pmap=self._pool.map)
+        return res
+
+    def _recognize(self, img: Image.Image) -> Dict[str, Any]:
         import asyncio
         import numpy as np
         from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
@@ -118,13 +237,13 @@ class Ocr:
         sb = SoftwareBitmap.create_copy_from_buffer(w.detach_buffer(), BitmapPixelFormat.BGRA8,
                                                     img.width, img.height, BitmapAlphaMode.PREMULTIPLIED)
 
-        async def run():
-            return await self.engine.recognize_async(sb)
-
-        # one OcrEngine allows a single RecognizeAsync at a time ("Another RecognizeAsync operation is already
-        # running" when read/find/warmup overlap) -> serialize; a recognition is only ~30-70 ms
-        with self._busy:
+        engine_ = self._engines.get()
+        try:
+            async def run():
+                return await engine_.recognize_async(sb)
             res = asyncio.run(run())
+        finally:
+            self._engines.put(engine_)
         # Windows OCR deskews the page and reports word rects in the deskewed frame. With scattered UI text
         # it often "detects" a few degrees of skew (5.7 deg measured) -> rotate the boxes back around the
         # image centre, otherwise clicks land 30-50 px off.
