@@ -9,6 +9,9 @@
 - Hub, widget and Ollama are one unit: the hub starts `ollama serve` (hidden) when Ollama is installed but not
   running, and stops it again on exit; an Ollama it did not start is never touched (`REFLEX_OLLAMA_AUTOSTART=0`
   turns this off). Without Ollama, find/describe/check say how to install it instead of "connection refused".
+- `reflex_find` / `reflex_act target=`: a hit in a fresh UI tree no longer takes a picture or waits for a running
+  model query (median 66 -> 4 ms on a small test window). The element is re-read live first, so one that moved is
+  found where it is now, and one that is gone falls back to the picture instead of returning its old position.
 - Fix: `reflex_find` could take a UI Automation element from the tree of another window (dumped up to 3 s before)
   when it lay at the same place; trees are now kept per window and find only uses the tree of the window it looks at.
 - Fix: two tree dumps at the same time (several MCP clients, voice) could hand out the same element ids, so one

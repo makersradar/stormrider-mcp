@@ -415,6 +415,20 @@ _PASSIVE_ROLES = {"Group", "Text", "Pane", "Custom", "Image", "ToolBar", "Status
                   "Separator", "Window", "Document"}
 
 
+def uia_match(query: str, nodes: Optional[List[Dict[str, Any]]]):
+    """(node, score) of the UI Automation element named like `query`, or (None, 0.0). Needs no image.
+    Equal names are common (Paint: group "Pinsel", its caption "Pinsel" and the tool "Pinsel"): on a tie prefer
+    the element you can operate over a container or a label."""
+    q = _norm(query)
+    best, bs, br = None, 0.0, -1
+    for n in nodes or []:
+        s = difflib.SequenceMatcher(None, q, _norm(n.get("name", ""))).ratio()
+        r = 0 if n.get("role") in _PASSIVE_ROLES else 1
+        if s > bs or (s == bs and r > br):
+            best, bs, br = n, s, r
+    return (best, bs) if best and bs >= 0.9 else (None, 0.0)
+
+
 def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]] = None,
          use: str = "uia,ocr,vlm", ocr_cache: Optional[Dict[str, Any]] = None,
          mode: str = "precise", profile: Optional[str] = None) -> Dict[str, Any]:
@@ -429,15 +443,8 @@ def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]]
     q = _norm(query)
 
     if "uia" in layers and uia_nodes:
-        # Equal names are common (Paint: group "Pinsel", its caption "Pinsel" and the tool "Pinsel"):
-        # on a tie prefer the element you can operate over a container or a label.
-        best, bs, br = None, 0.0, -1
-        for n in uia_nodes:
-            s = difflib.SequenceMatcher(None, q, _norm(n.get("name", ""))).ratio()
-            r = 0 if n.get("role") in _PASSIVE_ROLES else 1
-            if s > bs or (s == bs and r > br):
-                best, bs, br = n, s, r
-        if best and bs >= 0.9:
+        best, bs = uia_match(query, uia_nodes)
+        if best:
             return _result(best["bbox"], bs, "uia", t0, role=best.get("role"), name=best.get("name"))
 
     parallel = (profile or PROFILE) == "performance"

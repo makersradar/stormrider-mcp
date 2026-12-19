@@ -198,30 +198,43 @@ class HubVision:
                 self._motor = None
 
     # -------------------------------------------------------------- capture
-    def grab(self, window: Any = "foreground", region: Optional[List[int]] = None):
-        """Fresh full-res capture. Returns (PIL image, origin(x,y), info) or (None, None, error dict)."""
-        from PIL import ImageDraw, ImageGrab
+    @staticmethod
+    def _locate(window: Any, region: Optional[List[int]]):
+        """Where to look, without taking a picture: (box (l, t, r, b), title, hwnd, None) or (.., error dict)."""
         _dpi_aware()
-        t0 = time.perf_counter()
         if region:
             x, y, w, h = [int(v) for v in region]
-            box, title, hwnd = (x, y, x + w, y + h), "region", None
-        else:
-            hwnd, title = resolve_window(window)
-            if hwnd == 0:
-                return None, None, {"ok": False, "error": f"window not found: {window!r}"}
-            if hwnd is None:
-                box = virtual_screen()
-            else:
-                if user32.IsIconic(ctypes.c_void_p(hwnd)):
-                    return None, None, {"ok": False, "error": f"window is minimized: {title!r}"}
-                box = window_rect(hwnd)
-                if not box:
-                    return None, None, {"ok": False, "error": f"no rect for window {title!r}"}
-        img = None
+            return (x, y, x + w, y + h), "region", None, None
+        hwnd, title = resolve_window(window)
+        if hwnd == 0:
+            return None, "", 0, {"ok": False, "error": f"window not found: {window!r}"}
+        if hwnd is None:
+            return virtual_screen(), title, None, None
+        if user32.IsIconic(ctypes.c_void_p(hwnd)):
+            return None, title, hwnd, {"ok": False, "error": f"window is minimized: {title!r}"}
+        box = window_rect(hwnd)
+        if not box:
+            return None, title, hwnd, {"ok": False, "error": f"no rect for window {title!r}"}
+        return box, title, hwnd, None
+
+    @staticmethod
+    def _hidden_behind(hwnd: Optional[int], box) -> bool:
+        """True if `hwnd` is not in front and another window lies over it."""
+        if not hwnd:
+            return False
         fg_root = int(user32.GetAncestor(ctypes.c_void_p(int(user32.GetForegroundWindow() or 0)), 2) or 0)
-        if hwnd and not region and int(user32.GetAncestor(ctypes.c_void_p(hwnd), 2) or hwnd) != fg_root \
-                and _covered(hwnd, box):
+        return int(user32.GetAncestor(ctypes.c_void_p(hwnd), 2) or hwnd) != fg_root and _covered(hwnd, box)
+
+    def grab(self, window: Any = "foreground", region: Optional[List[int]] = None, where=None):
+        """Fresh full-res capture. Returns (PIL image, origin(x,y), info) or (None, None, error dict).
+        where: a _locate() result to reuse."""
+        from PIL import ImageDraw, ImageGrab
+        t0 = time.perf_counter()
+        box, title, hwnd, err = where or self._locate(window, region)
+        if err:
+            return None, None, err
+        img = None
+        if self._hidden_behind(hwnd, box):
             # another window (usually the user's, e.g. in background mode) lies over this one: a screen grab would
             # show and send THAT window. Let the window render itself instead, or refuse.
             img = print_window(hwnd, box)
@@ -264,8 +277,25 @@ class HubVision:
             ix, iy = x - origin[0], y - origin[1]
             if ix < 0 or iy < 0 or ix + w > size[0] or iy + h > size[1]:
                 continue
-            out.append({"name": n["name"], "role": n.get("role"), "bbox": [ix, iy, w, h], "id": n.get("id")})
+            out.append({"name": n["name"], "role": n.get("role"), "bbox": [ix, iy, w, h], "id": n.get("id"), "rec": r})
         return out or None
+
+    def _find_uia(self, rv, query: str, box, hwnd: Optional[int]) -> Optional[Dict[str, Any]]:
+        """The element from a fresh UI tree, re-read live (it may have moved or gone); None = look at the picture."""
+        t0 = time.perf_counter()
+        node, score = rv.uia_match(query, self._uia_nodes(box[:2], (box[2] - box[0], box[3] - box[1]), hwnd))
+        if node is None:
+            return None
+        import reflex_tree
+        problem, now = reflex_tree.check_current(node["rec"])
+        if problem:
+            return None
+        x, y, w, h = now
+        if x < box[0] or y < box[1] or x + w > box[2] or y + h > box[3]:
+            return None  # scrolled out of what we look at
+        return {"ok": True, "bbox": [x, y, w, h], "point": [round(x + w / 2), round(y + h / 2)],
+                "conf": round(score, 3), "source": "uia", "ms": round((time.perf_counter() - t0) * 1000, 1),
+                "detail": {"role": node.get("role"), "name": node["name"], "id": node.get("id")}}
 
     # -------------------------------------------------------------- API
     def find(self, query: str, window: Any = "foreground", mode: str = "precise",
@@ -276,12 +306,32 @@ class HubVision:
         if not str(query or "").strip():
             return {"ok": False, "error": "missing query"}
         t0 = time.perf_counter()
-        img, origin, info = self.grab(window, region)
+        where = self._locate(window, region)
+        box, title, hwnd, err = where
+        if err:
+            return err
+        layers = [s.strip() for s in use.split(",") if s.strip()]
+        only_uia = layers == ["uia"]
+        res = None
+        # UI tree first: a hit needs no picture and does not wait for a running model query. Exception: a window
+        # behind others must first show that it can render itself (grab refuses otherwise), because a mouse click at
+        # the element's position would land in the window on top. Background mode (only the tree) never clicks there.
+        hidden = not only_uia and self._hidden_behind(hwnd, box)
+        if "uia" in layers and not hidden:
+            res = self._find_uia(rv, query, box, hwnd)
+        if res is not None or only_uia:
+            res = res or {"ok": False, "error": "not found"}
+            info = {"window": {"title": title[:120], "hwnd": hwnd, "rect": list(box)}, "grab_ms": 0.0}
+            return self._found(query, res, info, t0)
+        img, origin, info = self.grab(window, region, where)
         if img is None:
             return info
-        uia = self._uia_nodes(origin, img.size, (info.get("window") or {}).get("hwnd")) if "uia" in use else None
+        if "uia" in layers and hidden:
+            res = self._find_uia(rv, query, box, hwnd)
+            if res is not None:
+                return self._found(query, res, info, t0)
         with self._lock:  # one model query at a time (Ollama serializes anyway)
-            res = rv.find(img, query, uia_nodes=uia, use=use, mode=mode)
+            res = rv.find(img, query, use=",".join(s for s in layers if s != "uia"), mode=mode)
         if res.get("ok"):
             bx, by, bw, bh = res["bbox"]
             res["bbox"] = [bx + origin[0], by + origin[1], bw, bh]
@@ -289,11 +339,9 @@ class HubVision:
             if "vlm_point" in res.get("detail", {}):
                 vp = res["detail"]["vlm_point"]
                 res["detail"]["vlm_point"] = [vp[0] + origin[0], vp[1] + origin[1]]
-            if res.get("source") == "uia":
-                d = res["detail"]  # the very node find chose (same name can repeat: group, caption, button)
-                res["detail"]["id"] = next((n.get("id") for n in uia or [] if n["name"] == d.get("name")
-                                            and n.get("role") == d.get("role") and n["bbox"] == [bx, by, bw, bh]),
-                                           None)
+        return self._found(query, res, info, t0)
+
+    def _found(self, query: str, res: Dict[str, Any], info: Dict[str, Any], t0: float) -> Dict[str, Any]:
         res.update(info)
         res["total_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         self.hub.event("find", f"{query[:40]} → {res.get('source', 'miss')} {res.get('conf', '')} · {res['total_ms']} ms")
