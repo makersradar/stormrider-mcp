@@ -55,10 +55,12 @@ Stormrider moves the "eyes and hands" into a local real-time loop; the agent's m
 
 | | Screenshot-based computer use | Stormrider |
 |---|---|---|
-| Seeing | screenshot → cloud model, every step | UI tree, OCR in ~50 ms, 2B vision model in ~0.3 s — locally |
+| Seeing | screenshot → cloud model, every step | cheapest first, all local: a known UI element in a few ms without any picture, OCR in ~50 ms, 2B vision model in ~0.3 s |
 | One click | screenshot, think, click, sleep, screenshot again | `reflex_act target="Speichern"`: find + move + click + wait-until-settled, ~0.5–1 s |
 | Waiting | fixed sleeps | change-gated watcher knows when the UI has settled |
 | Images to the model | almost every step | rarely — results come back as text |
+| Simple commands (built-in agent) | a model call each | "scroll down", "next tab": no model at all |
+| Several known steps | one model round-trip each | one `reflex_do` call |
 | Notepad task (measured, same agent) | 223–294 s, 23–28 images | **46–74 s, 1–2 images** |
 
 ## What it does
@@ -71,7 +73,10 @@ Stormrider moves the "eyes and hands" into a local real-time loop; the agent's m
 - **Act like a human** — a 120 Hz motor in its own process: minimum-jerk mouse moves, click, drag, draw paths;
   0 late ticks, takeover detected in ~7 ms.
 - **Verify** — `reflex_check "a save dialog is open"`, `reflex_read`, `reflex_describe` with the local vision model.
-- **Safety first** — user takeover (any real mouse/keyboard input pauses the agent), Esc-Esc kill switch only the
+- **Talk to it** (preview) — `stormrider voice`: hold F9 and speak; correct it, add a task or say "stop" while it works.
+  Local speech recognition, natural local voices with or without a GPU. [More](#talk-to-your-pc-built-in-agent--voice-mode-work-in-progress)
+- **Stay out of your way** — background mode works through UI Automation only and never touches your mouse or keyboard.
+- **Safety first** — user takeover (any real mouse/keyboard input except voice mode's talk key pauses the agent), Esc-Esc kill switch only the
   user can lift, confirmation for risky clicks (send, delete, buy, pay), password fields blacked out before any
   model sees them, no input unless the hub is running.
 - **Local by design** — Stormrider itself needs no cloud service, no API key and sends no telemetry; frames stay in
@@ -112,7 +117,8 @@ Add it to your agent:
 The first tool call starts the hub (one process per machine, shared by all agents). Without the vision extras the
 tree/act/look tools still work and `reflex_find` & co. report `vision unavailable`.
 Knobs: `REFLEX_HUB_PYTHON`, `REFLEX_VLM_MODEL`, `REFLEX_OLLAMA`, `REFLEX_DETECTOR`, `REFLEX_MOTOR=0`,
-`REFLEX_VISION_WARMUP=0`, `REFLEX_PROFILE`, `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`.
+`REFLEX_VISION_WARMUP=0`, `REFLEX_PROFILE`, `REFLEX_VLM_SIDE`, `REFLEX_VLM_KEEP_ALIVE`, `REFLEX_OLLAMA_AUTOSTART=0`.
+If Ollama is installed but not running, the hub starts it and stops it again on exit; one you started yourself is left alone.
 
 **Smaller machines.** `REFLEX_PROFILE=eco` (the default without an NVIDIA GPU) asks the vision model only when
 UI Automation and OCR found nothing, and lets Ollama unload it after 5 minutes; `performance` (default with an
@@ -124,7 +130,7 @@ loaded, 75.6 % instead of 78.9 % accuracy). Without any GPU the 2B model takes *
 
 ## Talk to your PC: built-in agent + voice mode (work in progress)
 
-> **WIP:** the built-in agent and voice mode are new in 0.4.0 and still work in progress.
+> **WIP:** the built-in agent and voice mode are still work in progress.
 > Commands, defaults and flags may still change. Tested so far: local Ollama models on Windows Calculator tasks, and
 > push-to-talk in German with a real microphone and a cloud model (mail, web search) on one PC. Other PCs,
 > microphones and languages need testers. Feedback welcome in [issue #4](https://github.com/makersradar/stormrider-mcp/issues/4).
@@ -305,7 +311,8 @@ instead of seven tool calls with the model thinking between each. Checks compare
 - **User takeover**: low-level hooks (`WH_MOUSE_LL` / `WH_KEYBOARD_LL`) in the hub. Real (non-injected) input
   switches mode to `paused_by_user`; `act` calls are refused until `POST /control {"action":"resume"}` **and**
   the user has been idle ≥ 1.5 s (resume returns `ok:false, error:"user still active"` before that).
-  Injected events (our own SendInput) are ignored.
+  Injected events (our own SendInput) are ignored, and so is the push-to-talk key while voice mode runs (never Esc).
+  Giving the built-in agent a new task resumes it under the same 1.5 s rule.
 - **Kill switch**: `Esc` twice within 500 ms (real key) or the widget's **Stop** → mode `stopped`, pending
   confirmations denied, actions refused. **Only the user lifts it** (widget Start / `stormrider`); an agent's
   `reflex_control resume` is refused. After a takeover (`paused_by_user`) the agent may resume with `wait_ms`
@@ -336,6 +343,7 @@ POST /event         {"kind":"action","text":"click 120 80 Notizen"}
 POST /act           {"action":"click","id":"e3"}  (see reflex_act; safety gate applies)
 POST /control       {"action":"stop" | "resume"}
 POST /confirm       {"id":"c1","allow":true}
+POST /talk_key      {"vk":120}                     push-to-talk key that does not pause the agent (0 = none)
 POST /widget_rect   {"x":…,"y":…,"w":…,"h":…}
 ```
 ```bash
@@ -407,8 +415,9 @@ synthetic frames; changed-region look crop verified (320×216 crop).
 
 ## Privacy
 
-- No network calls, no telemetry; hub binds `127.0.0.1` and needs the local token. The vision layer talks only
-  to the local Ollama (`127.0.0.1:11434`); grabs for find/read/describe/check stay in memory, password fields are
+- No telemetry; the hub makes no internet calls, binds `127.0.0.1` and needs the local token. Only `stormrider setup`
+  (downloads), the first start of speech recognition (downloads its model) and the built-in agent (talks to the model
+  you chose) go online. The vision layer talks only to the local Ollama (`127.0.0.1:11434`); grabs for find/read/describe/check stay in memory, password fields are
   blacked out before any model sees them.
 - Frames live in memory (ring of 3); files only on explicit `save_path`. Password fields are masked in tree and
   blacked out in look images.
@@ -425,7 +434,7 @@ Claude Code to do something in any app. The same works in Cursor, Codex CLI, Gem
 only when needed (`REFLEX_PROFILE=eco`); with Ollama the whole thing runs offline.
 
 **Can I talk to my PC?** Yes: `stormrider voice` — hold F9, speak, release. Simple commands like "scroll down" run
-instantly without any model.
+instantly without any model, and you can correct it or say "stop" while it works.
 
 **Will it take over my mouse?** Only in the normal mode, and any real mouse movement pauses it. With
 `--background` it never touches your mouse or keyboard.
@@ -436,7 +445,8 @@ instantly without any model.
 - [x] Local vision layer (`reflex_find/read/describe/check`, `reflex_act target=…`) + 120 Hz motor
 - [x] **`reflex_do`** — hand the hub a whole plan ("2, 3, ×, 4, 7, =, then check the display") in one tool call
 - [x] **Built-in agent + voice mode** (preview) — `stormrider agent` / `stormrider voice`, any model via OpenRouter,
-      OpenAI, Gemini, Anthropic or local Ollama/LM Studio, push-to-talk with local speech-to-text
+      OpenAI, Gemini, Anthropic or local Ollama/LM Studio, push-to-talk with local speech-to-text,
+      corrections and further tasks while it works, local voices with and without a GPU
 - [ ] Voice: act while you are still talking (streaming speech recognition + early planning)
 - [ ] **macOS and Linux** ports (capture, accessibility tree, input, OCR backends)
 - [ ] DXGI Desktop Duplication capture, multi-monitor regions
@@ -452,6 +462,7 @@ Stormrider's own code is MIT. Models are **not** bundled; you download them your
   model alone. Check whether AGPL fits your use before shipping it.
 - **MAI-UI 2B** (`maternion/mai-ui:2b` on Ollama, a community package) — see the upstream model card for its
   license. Any other Ollama vision model can be set with `REFLEX_VLM_MODEL`.
+- **Voices (optional)** — Qwen3-TTS and ZONOS3 Mini, both Apache-2.0; llama.cpp, which runs ZONOS3, is MIT.
 - **Windows OCR** — part of Windows.
 
 ## Optional: Hermes Agent plugin
