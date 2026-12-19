@@ -117,8 +117,7 @@ def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: A
                     rec["error"] = "check is false" if r.get("ok") else (r.get("error") or "check failed")
             elif "read" in step:
                 r = reflex_client.read(window)
-                text = " ".join(w.get("text", "") for w in (r.get("words") or r.get("lines") or []))
-                rec = {"ok": bool(r.get("ok", True)), "text": text[:600]}
+                rec = {"ok": bool(r.get("ok", True)), "text": str(r.get("text") or "")[:2000]}
             else:
                 r = reflex_client.act(_step_to_act(step, window, min_conf, background))
                 rec = {"ok": bool(r.get("ok"))}
@@ -192,7 +191,7 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             if name == "reflex_find":
                 res = reflex_client.find(str(args.get("query") or ""), win, str(args.get("mode") or "precise"), region)
             elif name == "reflex_read":
-                res = reflex_client.read(win, region)
+                res = reflex_client.read(win, region, source=str(args.get("source") or "auto"))
             elif name == "reflex_describe":
                 res = reflex_client.describe(str(args.get("question") or ""), win, region)
             else:

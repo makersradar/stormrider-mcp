@@ -126,10 +126,13 @@ SCHEMAS: List[Dict[str, Any]] = [
     ),
     _schema(
         "reflex_read",
-        "Read the text of a window or screen region with local OCR (~40-70 ms): full text plus every line with its "
-        "screen-px box. Use it to read content that the UIA tree does not expose (documents, images, canvas, video, "
-        "remote desktops) instead of a screenshot.",
+        "Read the visible text of a window or screen region: full text plus every line with its screen-px box. "
+        "Browser pages and documents give their own exact text in page order (source 'page'; what is scrolled out of "
+        "view is not included), everything else is read with local OCR (~40-70 ms, source 'ocr'). An empty line "
+        "separates blocks (cards, messages, paragraphs): what belongs together stands together.",
         {
+            "source": {"type": "string", "enum": ["auto", "ocr"],
+                       "description": "auto (default), or ocr to read text inside pictures/video of a web page"},
             "window": {"type": "string", "description": "'foreground' (default), 'screen', a hwnd, or a title substring"},
             "region": {"type": "array", "items": {"type": "number"}, "description": "optional [x,y,w,h] screen px"},
         },

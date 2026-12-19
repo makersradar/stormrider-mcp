@@ -277,3 +277,162 @@ def check_current(rec: Dict[str, Any]) -> Tuple[Optional[str], Optional[List[int
     if bbox is None:
         return "the element is no longer visible", None
     return None, bbox
+
+
+# ---------------------------------------------------------------- page text (browsers, editors, Word ...)
+DOC_MIN_SHARE = 0.25   # a document must fill at least this share of the window to stand for its content
+
+
+def _clean(text: str) -> str:
+    return (text or "").replace("\ufffc", "").replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
+
+
+def page_text(hwnd: int, box, budget_s: float = 1.5) -> Optional[List[Dict[str, Any]]]:
+    """Visible text of the web page / document in a window, from the app itself (UI Automation TextPattern) instead
+    of from a picture: exact characters, in the page's own order, also when the window is covered.
+    [{"text", "rects": [[x, y, w, h], ...]}] or None if the window has no such document (then use OCR).
+    Passwords come as bullets; text scrolled out of view is not included."""
+    if not available():
+        return None
+    import uiautomation as auto
+    t_end = time.perf_counter() + budget_s
+    win_area = max(1, (box[2] - box[0]) * (box[3] - box[1]))
+    root = auto.ControlFromHandle(int(hwnd))
+    if root is None:
+        return None
+    docs, queue = [], deque([(root, 0)])
+    while queue and time.perf_counter() < t_end:
+        ctrl, depth = queue.popleft()
+        if depth > 0 and _role(ctrl) == "Document":
+            b = _bbox(ctrl)
+            try:
+                if b and b[2] * b[3] >= DOC_MIN_SHARE * win_area and not ctrl.IsOffscreen:
+                    pattern = ctrl.GetTextPattern()
+                    if pattern:
+                        docs.append((b, pattern))
+                        continue  # its inner documents (frames) are part of its text
+            except Exception:
+                pass
+        if depth < 14:
+            try:
+                queue.extend((k, depth + 1) for k in ctrl.GetChildren())
+            except Exception:
+                pass
+    out: List[Dict[str, Any]] = []
+    for b, pattern in docs:
+        try:
+            ranges = pattern.GetVisibleRanges()
+        except Exception:
+            continue
+        for r in ranges:
+            try:
+                text = _clean(r.GetText(-1))
+            except Exception:
+                continue
+            if not text.strip():
+                continue
+            rects = []
+            if time.perf_counter() < t_end:  # huge pages: text matters more than its boxes
+                try:
+                    rects = [[int(q.left), int(q.top), int(q.right - q.left), int(q.bottom - q.top)]
+                             for q in r.GetBoundingRectangles() if q.right > q.left and q.bottom > q.top]
+                except Exception:
+                    pass
+            out.append({"text": text, "rects": rects})
+    return out or None
+
+
+def union(rects: List[List[int]]) -> List[int]:
+    x, y = min(r[0] for r in rects), min(r[1] for r in rects)
+    return [x, y, max(r[0] + r[2] for r in rects) - x, max(r[1] + r[3] for r in rects) - y]
+
+
+def join_page(pieces: List[Dict[str, Any]]) -> str:
+    """Page pieces in page order -> text. A new line where the page starts one, ' | ' between columns of a row and an
+    empty line between separate blocks (cards, messages, paragraphs), so a price stays with its own title."""
+    out, prev = "", None
+    for p in pieces:
+        text, rects = p["text"], p.get("rects") or []
+        if not out:
+            sep = ""
+        elif not prev or not rects:
+            sep = "\n"
+        else:
+            px, py, pw, ph = prev
+            x, y, w, h = rects[0]
+            line = max(1, min(ph, h))
+            if min(py + ph, y + h) - max(py, y) > 0.5 * line and x >= px + pw - 2:      # same line, further right
+                gap = x - (px + pw)
+                sep = "" if gap < 0.12 * line else " " if gap < 0.8 * line else " | "
+            elif 0 <= y - py and y - (py + ph) < 0.5 * line and x < px + pw + line and x + w > px - 12 * line:
+                sep = "\n"
+            else:
+                sep = "\n\n"
+        if sep and (out.endswith("\n") or text.startswith("\n")):
+            sep = sep[1:] if sep.startswith("\n") else ""
+        out += sep + text
+        prev = rects[-1] if rects else None
+    return out.strip()
+
+
+def join_ocr(lines: List[Dict[str, Any]]) -> str:
+    """OCR lines -> text in blocks. Windows OCR reads grids column by column; lines that stand close below each other
+    (a card, a paragraph, a list) are kept together, and the blocks are put in reading order, row by row."""
+    lines = [ln for ln in lines if ln.get("text") and ln.get("bbox")]
+    blocks: List[List[Dict[str, Any]]] = []
+    for ln in sorted(lines, key=lambda l: (l["bbox"][1], l["bbox"][0])):
+        x, y, w, h = ln["bbox"]
+        best, best_gap = None, None
+        for b in blocks:
+            bx, by, bw, bh = b[-1]["bbox"]
+            gap, small = y - (by + bh), max(1.0, min(h, bh))
+            shared = min(x + w, bx + bw) - max(x, bx)
+            if -0.5 * small <= gap < 0.8 * small and max(h, bh) < 1.8 * small and shared > 0.3 * min(w, bw):
+                if best is None or gap < best_gap:
+                    best, best_gap = b, gap
+        if best is None:
+            blocks.append([ln])
+        else:
+            best.append(ln)
+    return "\n\n".join("\n".join(ln["text"] for ln in b) for b in _reading_order(blocks))
+
+
+def _cut(blocks: list, axis: int, min_gap: float) -> Optional[Tuple[list, list]]:
+    """Split blocks at the widest empty stripe (axis 0 = left/right, 1 = top/bottom), or None."""
+    spans = sorted(((u := union([ln["bbox"] for ln in b]))[axis], u[axis] + u[axis + 2], i) for i, b in enumerate(blocks))
+    best, end = None, spans[0][1]
+    for start, stop, _ in spans[1:]:
+        if start - end >= min_gap and (best is None or start - end > best[0]):
+            best = (start - end, start)
+        end = max(end, stop)
+    if best is None:
+        return None
+    first = {i for start, _, i in spans if start < best[1]}
+    return [b for i, b in enumerate(blocks) if i in first], [b for i, b in enumerate(blocks) if i not in first]
+
+
+def _reading_order(blocks: list, depth: int = 0) -> list:
+    """Panes side by side (mail list | mail) are read one after the other; rows that line up across the gap
+    (label | value, a grid of cards) are read row by row."""
+    if len(blocks) < 2 or depth > 12:
+        return blocks
+    heights = sorted(ln["bbox"][3] for b in blocks for ln in b)
+    line = max(1.0, heights[len(heights) // 2])
+    sides = _cut(blocks, 0, 1.2 * line)
+    if sides:
+        tops = [[ln["bbox"][1] + ln["bbox"][3] / 2 for b in side for ln in b] for side in sides]
+        small, big = sorted(tops, key=len)
+        aligned = sum(any(abs(a - b) < 0.35 * line for b in big) for a in small) / len(small)
+        if aligned < 0.7 and len(small) > 1:
+            return _reading_order(sides[0], depth + 1) + _reading_order(sides[1], depth + 1)
+    parts = _cut(blocks, 1, 0.8 * line)
+    if parts:
+        return _reading_order(parts[0], depth + 1) + _reading_order(parts[1], depth + 1)
+    rows: list = []
+    for b in blocks:  # sorted by their top
+        y, h = b[0]["bbox"][1], b[0]["bbox"][3]
+        if rows and y - rows[-1][0][0]["bbox"][1] < 0.6 * max(1.0, min(h, rows[-1][0][0]["bbox"][3])):
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+    return [b for row in rows for b in sorted(row, key=lambda b: b[0]["bbox"][0])]

@@ -290,7 +290,7 @@ use a local model (`ollama:…`) for those tasks.
 | `reflex_look` | `region='changed'` (bbox of changed tiles since last action + 1-tile margin, full if none) \| `'full'` \| `'x,y,w,h'`, `fresh=true`, `save_path?` | JPEG: changed-region crop or full keyframe (MCP: image block), `region`, `covers`, `monitors` |
 | `reflex_camera` | `device?`, `save_path?`, `steady?`, `timeout_ms?` | webcam/HDMI frame as JPEG; `steady=true` waits until the picture stops moving (hand-held paper) |
 | `reflex_find` | `query` (visible text or visual description), `window='foreground'\|'screen'\|hwnd\|title`, `mode=precise\|fast`, `region?` | screen-px `bbox`, `point`, `conf` (≥ 0.7 ≈ 85 % right), `source` (`uia`/`ocr`/`vlm+det`/`vlm`), `ms` |
-| `reflex_read` | `window?`, `region?` | OCR `text` + `lines [{text, bbox}]` (screen px), ~40–70 ms |
+| `reflex_read` | `window?`, `region?`, `source?` | `text` in blocks + `lines [{text, bbox}]` (screen px): the page's own text in browsers/documents, else OCR (~40–70 ms) |
 | `reflex_describe` | `question?`, `window?`, `region?` | local VLM answer (picture content, UI state, chart), ~0.3–1 s |
 | `reflex_check` | `statement`, `window?`, `region?` | `answer: true/false` |
 | `reflex_control` | `action=resume\|stop\|status` | hub mode / safety state |

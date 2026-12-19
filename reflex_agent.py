@@ -25,6 +25,7 @@ from reflex_llm import LLM, LLMError
 
 EXCLUDED_TOOLS = {"reflex_camera", "reflex_look"}
 MAX_RESULT_CHARS = 3500
+MAX_READ_CHARS = 8000  # reflex_read: the text itself, without the boxes
 ELEMENT_ROLES = {"Button", "Edit", "ComboBox", "CheckBox", "RadioButton", "MenuItem", "ListItem", "TabItem",
                  "Hyperlink", "TreeItem", "SplitButton", "Slider", "Spinner", "DataItem", "Document", "Text",
                  "MenuBar", "Menu"}
@@ -68,9 +69,18 @@ def _hub_mode() -> Optional[str]:
         return None
 
 
-def _result_text(res: Dict[str, Any]) -> str:
+def _result_text(res: Dict[str, Any], name: str = "") -> str:
     parts = [b.get("text", "") for b in res.get("content") or [] if b.get("type") == "text"]
     text = "\n".join(parts) or "{}"
+    if name == "reflex_read" and not res.get("isError"):
+        try:  # plain text instead of JSON with a box per line (several times as long, and cut off in the middle)
+            data = json.loads(text)
+            said = str(data["text"])
+            more = " …(truncated: read a region, or scroll)" if len(said) > MAX_READ_CHARS else ""
+            head = f'Visible text of "{(data.get("window") or {}).get("title", "")[:80]}" ({data.get("source", "ocr")}):\n'
+            return _redactor()(head) + said[:MAX_READ_CHARS] + more
+        except Exception:
+            pass
     if len(text) > MAX_RESULT_CHARS:
         text = text[:MAX_RESULT_CHARS] + " …(truncated)"
     return text
@@ -314,7 +324,7 @@ class Agent:
                                                                for st in args.get("steps") or [] if isinstance(st, dict))
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
-                text = _result_text(res)
+                text = _result_text(res, name)
                 self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text})
                 if self.elements and name in ("reflex_act", "reflex_do"):
                     elems = self._element_list()
@@ -396,7 +406,9 @@ class Agent:
             screen = " ".join(ln.get("text", "") for ln in (r.get("lines") or []))
         except Exception:
             return []
-        digits_on_screen = {re.sub(r"\D", "", m.group(0)) for m in re.finditer(r"\d[\d.,'\u202f\u00a0 ]*\d|\d", screen)}
+        pattern = r"\d[\d.,'\u202f\u00a0 ]*\d|\d"  # whole screen (numbers split over lines) and line by line
+        digits_on_screen = {re.sub(r"\D", "", m.group(0)) for t in [screen] + [ln.get("text", "") for ln in (r.get("lines") or [])]
+                            for rx in (pattern, r"\d[\d.,'\u202f\u00a0]*\d|\d") for m in re.finditer(rx, t)}
         return [n for n in nums if re.sub(r"\D", "", n) not in digits_on_screen]
 
     # ---------------------------------------------------------------- typing guard

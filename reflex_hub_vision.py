@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 user32 = ctypes.windll.user32
 
+MIN_PAGE_TEXT = 40   # a page with less own text than this is read with OCR (canvas, video, pictures)
 TREE_FRESH_S = 3.0  # reuse the last reflex_tree dump as the UIA layer if it is this recent
 
 
@@ -347,16 +348,46 @@ class HubVision:
         self.hub.event("find", f"{query[:40]} → {res.get('source', 'miss')} {res.get('conf', '')} · {res['total_ms']} ms")
         return res
 
-    def read(self, window: Any = "foreground", region: Optional[List[int]] = None) -> Dict[str, Any]:
+    def _read_page(self, where, t0: float) -> Optional[Dict[str, Any]]:
+        """The text a browser page or document reports about itself, or None (no such document: use OCR)."""
+        import reflex_tree
+        box, title, hwnd, _ = where
+        try:
+            pieces = reflex_tree.page_text(hwnd, box)
+        except Exception:
+            return None
+        text = reflex_tree.join_page(pieces or [])
+        if len(text) < MIN_PAGE_TEXT:  # e.g. a canvas app or a video: the picture says more
+            return None
+        lines = [{"text": p["text"], "bbox": reflex_tree.union(p["rects"])} for p in pieces if p["rects"]]
+        return {"ok": True, "text": text, "lines": lines, "source": "page",
+                "ms": round((time.perf_counter() - t0) * 1000, 1),
+                "window": {"title": title[:120], "hwnd": hwnd, "rect": list(box)}, "grab_ms": 0.0}
+
+    def read(self, window: Any = "foreground", region: Optional[List[int]] = None,
+             source: str = "auto") -> Dict[str, Any]:
+        """source: auto = the page's own text if the window shows a page/document, else OCR; ocr = always OCR."""
+        t0 = time.perf_counter()
+        where = self._locate(window, region)
+        if where[3]:
+            return where[3]
+        if source != "ocr" and where[2] and not region:
+            res = self._read_page(where, t0)
+            if res is not None:
+                return res
         rv = self.rv()
         if not rv:
             return {"ok": False, "error": f"vision unavailable: {self._rv_err}"}
-        img, origin, info = self.grab(window, region)
+        img, origin, info = self.grab(window, region, where)
         if img is None:
             return info
         res = rv.read(img)
         for ln in res.get("lines", []):
             ln["bbox"] = [ln["bbox"][0] + origin[0], ln["bbox"][1] + origin[1], ln["bbox"][2], ln["bbox"][3]]
+        if res.get("ok"):
+            import reflex_tree
+            res["text"] = reflex_tree.join_ocr(res["lines"]) or res["text"]
+            res["source"] = "ocr"
         res.update(info)
         return res
 

@@ -242,8 +242,8 @@ def find(query: str, window: str = "foreground", mode: str = "precise", region=N
                  port=ensure_hub(port), timeout=40.0)
 
 
-def read(window: str = "foreground", region=None, port: Optional[int] = None) -> Dict[str, Any]:
-    return _json("POST", "/read", body={"window": window, "region": region}, port=ensure_hub(port), timeout=20.0)
+def read(window: str = "foreground", region=None, port: Optional[int] = None, source: str = "auto") -> Dict[str, Any]:
+    return _json("POST", "/read", body={"window": window, "region": region, "source": source}, port=ensure_hub(port), timeout=20.0)
 
 
 def describe(question: str = "", window: str = "foreground", region=None, port: Optional[int] = None) -> Dict[str, Any]:

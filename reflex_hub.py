@@ -971,7 +971,7 @@ def make_handler(hub: Hub):
                                                           str(body.get("mode") or "precise"),
                                                           str(body.get("use") or "uia,ocr,vlm"), region))
                     if u.path == "/read":
-                        return self._json(hub.vision.read(win, region))
+                        return self._json(hub.vision.read(win, region, str(body.get("source") or "auto")))
                     if u.path == "/describe":
                         return self._json(hub.vision.describe(str(body.get("question") or ""), win, region))
                     return self._json(hub.vision.check(str(body.get("statement") or ""), win, region))

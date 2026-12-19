@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+- Read: web pages and documents (Firefox, Chrome, Edge) are read from the text the app itself reports, in page order,
+  instead of from a picture: exact characters, no mixed columns, ~90 ms in Firefox (OCR incl. the picture ~135 ms).
+  Passwords arrive as bullets. Text scrolled out of view is not included. `source: "ocr"` forces OCR.
+- Read: OCR text now keeps blocks together. A price stays with its own listing, and a mail list no longer mixes with
+  the mail next to it.
+- Agent: gets the text of `reflex_read` without the box of every line, so long pages are no longer cut off early.
+- Note: a page's own text can contain text that is invisible on screen (white on white, opacity 0). It is untrusted
+  data like everything else read from the screen.
+
 ## 0.6.0 — 2026-12-19
 - **Safety fix:** Esc Esc pressed while the agent was waiting for you to finish (`reflex_control resume wait_ms`) was
   lifted when that wait ended. The stop now always wins, and only you can lift it.
