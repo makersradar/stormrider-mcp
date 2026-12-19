@@ -81,6 +81,7 @@ class Hub:
         self.mode = "running"            # running | paused_by_user | stopped
         self.last_user_input = 0.0
         self.talk_key = 0                # push-to-talk key of voice mode (does not count as user input)
+        self.talk_pid, self.talk_signal = 0, None
         self.confirms = {}
         self._confirm_seq = 0
         self.widget_rect = None          # [x, y, w, h] physical px
@@ -158,14 +159,30 @@ class Hub:
             return {"ok": True, "mode": "running"}
         return {"ok": False, "error": f"unknown action {action!r}"}
 
-    def set_talk_key(self, vk: int) -> dict:
+    def set_talk_key(self, vk: int, pid: int = 0) -> dict:
         """Voice mode's push-to-talk key: holding it is talking to the agent, not working at the PC, so it does not
-        pause the agent. Only keys from the push-to-talk list (never Esc); 0 = none."""
-        from reflex_safety import TALK_KEYS
+        pause the agent and other programs do not get it. Only keys from the push-to-talk list (never Esc); 0 = none.
+        pid: the voice process; when it ends, however it ends, the key is a normal key again."""
+        from reflex_safety import TALK_KEYS, TalkSignal
         if vk and vk not in TALK_KEYS.values():
             return {"ok": False, "error": "not a push-to-talk key"}
-        self.talk_key = int(vk)
-        return {"ok": True}
+        if vk and pid and self.talk_signal is None:
+            try:
+                self.talk_signal = TalkSignal()
+            except Exception:
+                pass  # then the key works as before: not kept from other programs
+        if not vk and self.talk_signal is not None:
+            self.talk_signal.set(False)
+        if vk and pid and pid != self.talk_pid:
+            import reflex_proc
+            if not reflex_proc.when_gone(pid, lambda: self._talk_owner_gone(pid)):
+                return {"ok": False, "error": "voice process not found"}
+        self.talk_key, self.talk_pid = int(vk), int(pid)
+        return {"ok": True, "exclusive": self.talk_signal is not None}
+
+    def _talk_owner_gone(self, pid: int) -> None:
+        if self.talk_pid == pid:
+            self.set_talk_key(0)
 
     def note_user_input(self) -> None:
         """Called by the low-level input hooks on REAL (non-injected) input."""
@@ -954,7 +971,7 @@ def make_handler(hub: Hub):
                                               source=str(body.get("source") or "agent"),
                                               wait_ms=int(body.get("wait_ms") or 0)))
             if u.path == "/talk_key":
-                return self._json(hub.set_talk_key(int(body.get("vk") or 0)))
+                return self._json(hub.set_talk_key(int(body.get("vk") or 0), int(body.get("pid") or 0)))
             if u.path == "/confirm":
                 ok = hub.answer_confirm(str(body.get("id") or ""), bool(body.get("allow")))
                 return self._json({"ok": ok})

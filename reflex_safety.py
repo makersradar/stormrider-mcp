@@ -34,7 +34,37 @@ VK_ESCAPE = 0x1B
 DOUBLE_ESC_WINDOW_S = 0.5
 # keys `stormrider voice --key` offers for push-to-talk (name -> virtual key)
 TALK_KEYS = {**{f"f{i}": 0x6F + i for i in range(1, 13)}, "rctrl": 0xA3, "ralt": 0xA5, "capslock": 0x14,
-             "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D}
+             "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D, "middle": 0x04, "mouse4": 0x05, "mouse5": 0x06}
+TALK_SHARED = {0xA5}  # still reaches other programs: right Alt is AltGr (@, {, } on many keyboards)
+TALK_EVENT = "Local\\stormrider-mcp-talk"  # set while the push-to-talk key is held (voice mode reads it)
+_MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt, Win
+
+
+def mouse_vk(message: int, data: int) -> tuple:
+    """(virtual key, pressed) of a middle/side button message of the mouse hook, else (0, False)."""
+    if message in (0x0207, 0x0208):  # WM_MBUTTONDOWN / UP
+        return 0x04, message == 0x0207
+    if message in (0x020B, 0x020C):  # WM_XBUTTONDOWN / UP, which one is in the high word
+        return (0x05 if (data >> 16) == 1 else 0x06), message == 0x020B
+    return 0, False
+
+
+class TalkSignal:
+    """Windows event shared by hub and voice mode: "the push-to-talk key is held". Needed because a key the hook
+    keeps from other programs does not show up in GetAsyncKeyState either."""
+
+    def __init__(self) -> None:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CreateEventW.restype = ctypes.c_void_p
+        self._k32, self._h = k32, k32.CreateEventW(None, True, False, TALK_EVENT)
+        if not self._h:
+            raise OSError("no talk event")
+
+    def set(self, held: bool) -> None:
+        (self._k32.SetEvent if held else self._k32.ResetEvent)(ctypes.c_void_p(self._h))
+
+    def is_set(self) -> bool:
+        return self._k32.WaitForSingleObject(ctypes.c_void_p(self._h), 0) == 0
 
 # Risky target labels (DE + EN) that require a confirmation in the widget.
 RISKY_RE = re.compile(
@@ -96,6 +126,7 @@ class InputMonitor:
         self._procs: list = []
         self._last_esc = 0.0
         self._last_move_note = 0.0
+        self._talking = 0  # the push-to-talk key that is held now
         self.installed = False
 
     def start(self) -> bool:
@@ -150,13 +181,38 @@ class InputMonitor:
                 pass
         self._hooks = []
 
+    def _talk(self, vk: int, pressed: bool) -> bool:
+        """Handle the push-to-talk key. True = it is ours, other programs do not get it (F9 is the reader view in
+        Firefox, the middle button closes tabs). With Ctrl/Alt/Shift/Win held it is a normal shortcut."""
+        signal = getattr(self.hub, "talk_signal", None)
+        if pressed:
+            if not vk or vk != getattr(self.hub, "talk_key", 0) or signal is None:
+                return False
+            if self._talking != vk:
+                if vk not in (0xA3, 0xA5) and any(_user32.GetAsyncKeyState(m) & 0x8000 for m in _MODIFIERS):
+                    return False
+                self._talking = vk
+                signal.set(True)
+        else:
+            if not vk or vk != self._talking:
+                return False
+            self._talking = 0
+            if signal is not None:
+                signal.set(False)
+        return vk not in TALK_SHARED
+
     def _on_mouse(self, nCode: int, wParam: int, lParam: int) -> int:
         try:
             if nCode >= 0:
                 info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 if not (info.flags & LLMHF_INJECTED):
                     now = time.time()
-                    if wParam != WM_MOUSEMOVE:
+                    vk, pressed = mouse_vk(wParam, info.mouseData)
+                    if vk and self._talk(vk, pressed):
+                        return 1
+                    if wParam == WM_MOUSEMOVE and self._talking in (0x04, 0x05, 0x06):
+                        pass  # the hand moves a little while it holds the talk button
+                    elif wParam != WM_MOUSEMOVE:
                         self.hub.note_user_input()
                     elif now - self._last_move_note >= 0.1:  # throttle move floods
                         self._last_move_note = now
@@ -167,9 +223,12 @@ class InputMonitor:
 
     def _on_kbd(self, nCode: int, wParam: int, lParam: int) -> int:
         try:
-            if nCode >= 0 and wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+            if nCode >= 0:
                 info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                if not (info.flags & LLKHF_INJECTED):
+                pressed = wParam in (WM_KEYDOWN, WM_SYSKEYDOWN)
+                if not (info.flags & LLKHF_INJECTED) and self._talk(info.vkCode, pressed):
+                    return 1
+                if pressed and not (info.flags & LLKHF_INJECTED):
                     if not info.vkCode or info.vkCode != getattr(self.hub, "talk_key", 0):
                         self.hub.note_user_input()
                     if info.vkCode == VK_ESCAPE:

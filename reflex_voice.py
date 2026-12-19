@@ -199,8 +199,12 @@ def make_speaker(kind: str, language: Optional[str], voice: Optional[str], enabl
 
 
 # ------------------------------------------------------------------ push-to-talk recording
+_TALK_SIGNAL: Any = None  # the hub keeps the key from other programs and tells us here that it is held
+
+
 def key_down(vk: int) -> bool:
-    return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+    return (_TALK_SIGNAL is not None and _TALK_SIGNAL.is_set()) or \
+        bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 
 def list_mics() -> List[str]:
@@ -357,7 +361,8 @@ def run(argv: Optional[List[str]] = None) -> int:
     import argparse
     p = argparse.ArgumentParser(prog="stormrider voice", description="talk to your PC (push-to-talk)")
     p.add_argument("--model", "-m", default=None, help="provider:model for the agent (see `stormrider agent -h`)")
-    p.add_argument("--key", default="f9", help=f"push-to-talk key: {', '.join(KEYS)} (default f9)")
+    p.add_argument("--key", default="f9", help=f"push-to-talk key: {', '.join(KEYS)} (default f9; middle, mouse4, mouse5 = "
+                                              "mouse buttons). Other programs do not get it while voice mode runs, except ralt")
     p.add_argument("--lang", default=None, help="speech language, e.g. de or en (default: auto-detect)")
     p.add_argument("--whisper", default="auto", help="whisper model: auto (large-v3-turbo on an NVIDIA GPU, small on CPU), "
                                                       "tiny, base, small, medium, large-v3-turbo")
@@ -454,8 +459,15 @@ def run(argv: Optional[List[str]] = None) -> int:
     runner = TaskRunner(agent, report, on_cancel=speech.drop)
 
     def talk_key(code: int) -> None:
+        global _TALK_SIGNAL
         try:
-            reflex_client.set_talk_key(code)
+            if code and _TALK_SIGNAL is None:
+                from reflex_safety import TalkSignal
+                _TALK_SIGNAL = TalkSignal()
+        except Exception:
+            pass
+        try:
+            reflex_client.set_talk_key(code, exclusive=_TALK_SIGNAL is not None)
         except Exception:  # an older hub: the key then pauses the agent for a moment, as before
             pass
 
@@ -475,6 +487,7 @@ def run(argv: Optional[List[str]] = None) -> int:
                 continue
             print(f"[you] {text}   ({time.time() - t0:.1f} s)", flush=True)
             runner.accept(text)
+            talk_key(vk)  # again, in case the hub was restarted meanwhile
     except KeyboardInterrupt:
         print("\n[voice] bye")
     finally:

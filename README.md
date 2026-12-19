@@ -210,7 +210,7 @@ webcam. OpenRouter and the model provider see that text, so do not let a cloud a
 use a local model (`ollama:…`) for those tasks.
 
 - **Voice mode** needs the extra packages: `pip install "stormrider-mcp[voice]"` (or
-  `uvx --from "stormrider-mcp[voice]" stormrider voice ...`). Hold the push-to-talk key (`--key`, default F9) while you
+  `uvx --from "stormrider-mcp[voice]" stormrider voice ...`). Hold the push-to-talk key (`--key`, default F9, also `mouse4`/`mouse5`; other programs do not see it meanwhile) while you
   speak. Speech recognition runs locally with faster-whisper (`large-v3-turbo` on an NVIDIA GPU, `small` on CPU) and the
   answer is read aloud with the Windows voice (`--no-speak` to turn that off). Your audio never leaves the PC; the
   transcribed text goes to the model you chose.

@@ -255,9 +255,9 @@ def control(action: str, port: Optional[int] = None, source: str = "agent", wait
                  port=ensure_hub(port), timeout=3.0 + int(wait_ms or 0) / 1000.0)
 
 
-def set_talk_key(vk: int, port: Optional[int] = None) -> Dict[str, Any]:
+def set_talk_key(vk: int, exclusive: bool = False, port: Optional[int] = None) -> Dict[str, Any]:
     """Voice mode: holding this key is talking to the agent, so it does not pause it. 0 = none."""
-    return _json("POST", "/talk_key", body={"vk": int(vk)}, port=ensure_hub(port), timeout=3.0)
+    return _json("POST", "/talk_key", body={"vk": int(vk), "pid": os.getpid() if exclusive else 0}, port=ensure_hub(port), timeout=3.0)
 
 
 def shutdown(port: Optional[int] = None) -> Dict[str, Any]:
