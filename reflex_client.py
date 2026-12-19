@@ -72,6 +72,9 @@ def _base(port: Optional[int] = None) -> str:
     return f"http://127.0.0.1:{int(port or DEFAULT_PORT)}"
 
 
+CLIENT = str(os.getpid())  # tells the hub who uses it; "widget" = only watches, that does not keep a hub alive
+
+
 def _request(method: str, path: str, body: Optional[Dict[str, Any]] = None,
              params: Optional[Dict[str, Any]] = None, timeout: float = 5.0,
              port: Optional[int] = None, token: Optional[str] = None) -> bytes:
@@ -83,6 +86,7 @@ def _request(method: str, path: str, body: Optional[Dict[str, Any]] = None,
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={
         "X-Reflex-Token": token or get_or_create_token(),
+        "X-Reflex-Client": CLIENT,
         "Content-Type": "application/json",
     })
     try:
@@ -196,8 +200,12 @@ def ensure_hub(port: Optional[int] = None, spawn: bool = True, wait_s: float = 1
     flags = 0
     for name in ("DETACHED_PROCESS", "CREATE_NO_WINDOW", "CREATE_NEW_PROCESS_GROUP"):
         flags |= int(getattr(subprocess, name, 0) or 0)
+    # started by the way, by whichever program needed it: it ends again when no program does (see Hub.needed).
+    # A hub the user starts (`stormrider hub`) stays, and one started by voice mode ends with its window.
+    env = dict(os.environ, **({} if os.environ.get("REFLEX_HUB_OWNER_PID") else {"REFLEX_HUB_ON_DEMAND": "1"}))
+
     def _spawn(f: int) -> None:
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, creationflags=f, close_fds=True)
 
     try:

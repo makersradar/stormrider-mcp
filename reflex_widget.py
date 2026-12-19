@@ -176,7 +176,10 @@ class ReflexWidget:
 
     # -- windows -------------------------------------------------------------
     def run(self) -> int:
+        reflex_client.CLIENT = "widget"
         try:
+            if not reflex_client.port_taken(self.port):  # the user started the widget: the hub lives as long as it does
+                os.environ["REFLEX_HUB_OWNER_PID"] = str(os.getpid())
             reflex_client.ensure_hub(self.port)
         except Exception as exc:
             print(f"[stormrider-mcp] hub not reachable/startable: {exc}", file=sys.stderr)

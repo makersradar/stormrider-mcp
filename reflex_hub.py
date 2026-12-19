@@ -88,6 +88,9 @@ class Hub:
         self._status = {}                # who -> {"kind", "ts"}: what voice mode and the agent are doing
         self._task = self._answer = ""   # for the widget only, never in /state (other agents read that)
         self._acted = 0.0                # last action or look of any client
+        self.on_demand = False           # started by a program, not by the user: ends when nobody needs it
+        self.last_use = time.time()
+        self._clients, self._unknown_client = set(), False
         self.excludes = []               # extra exclusion rects [x, y, w, h]
         self.started = time.time()
         self.server = None
@@ -306,6 +309,40 @@ class Hub:
             now = time.time()
             return [{"id": r["id"], "text": r["text"], "age_ms": round((now - r["created"]) * 1000.0)}
                     for r in self.confirms.values()]
+
+    # -- who needs this hub ----------------------------------------------------
+    IDLE_S = float(os.environ.get("REFLEX_HUB_IDLE_S", "900"))        # nobody used it for this long; 0 = never end
+    CLIENTS_GONE_S = float(os.environ.get("REFLEX_HUB_GONE_S", "60"))  # shorter when all programs that used it have ended
+    NO_USE = ("/health", "/widget_rect", "/confirm", "/confirm/pending")
+
+    def used(self, path: str, client: str) -> None:
+        if client == "widget" or path in self.NO_USE:
+            return
+        self.last_use = time.time()
+        if client in self._clients:
+            return
+        import reflex_proc
+        self._clients.add(client)
+        if not (client.isdigit() and reflex_proc.when_gone(int(client), lambda: self._clients.discard(client))):
+            self._unknown_client = True  # e.g. curl, a script: nobody can tell when it is gone, so only the time counts
+
+    def needed(self) -> bool:
+        """False once a hub that a program started by the way may end. Never while the user's stop (Esc Esc) holds: it
+        must not get lost through a restart."""
+        if not self.on_demand or self.IDLE_S <= 0 or self.mode == "stopped" or self.talk_pid or self.confirms:
+            return True
+        if self.status_kind() != "idle":
+            return True
+        gone = not self._clients and not self._unknown_client
+        return time.time() - self.last_use < (self.CLIENTS_GONE_S if gone else self.IDLE_S)
+
+    def end_when_unused(self, every_s: float = 5.0) -> None:
+        def watch():
+            while self.needed():
+                time.sleep(every_s)
+            self.event("hub", "nobody needs the hub any more, ending")
+            self.server.shutdown()
+        threading.Thread(target=watch, daemon=True, name="unused").start()
 
     # -- what Stormrider is doing, for the widget ------------------------------
     STATUS_ORDER = ("listening", "transcribing", "working", "thinking", "speaking")
@@ -972,6 +1009,7 @@ def make_handler(hub: Hub):
             if not TOKEN or tok != TOKEN:
                 self._json({"error": "unauthorized"}, 401)
                 return False
+            hub.used(urlparse(self.path).path, self.headers.get("X-Reflex-Client") or "")
             return True
 
         def _json(self, obj, code: int = 200) -> None:
@@ -1124,6 +1162,9 @@ def make_handler(hub: Hub):
                     elif kind == "esc":
                         hub.monitor.simulate_key_event(flags=flags)
                 return self._json({"ok": True, "mode": hub.mode})
+            if u.path == "/keep":  # `stormrider hub` while a program already started one: the user wants it to stay
+                hub.on_demand = False
+                return self._json({"ok": True})
             if u.path == "/shutdown":
                 self._json({"ok": True})
                 if hub.server is not None:
@@ -1157,7 +1198,14 @@ def main(argv=None) -> int:
         server = HubServer(("127.0.0.1", args.port), make_handler(hub))
     except OSError as exc:
         if reflex_client.hub_alive(args.port):
-            print(f"[hub] already running on :{args.port}")
+            stays = ""
+            if not os.environ.get("REFLEX_HUB_ON_DEMAND"):
+                try:
+                    reflex_client._json("POST", "/keep", port=args.port, body={})
+                    stays = " and stays on"
+                except reflex_client.HubError:  # an older hub: it stays anyway
+                    pass
+            print(f"[hub] already running on :{args.port}{stays}")
             return 0
         print(f"[hub] cannot bind 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
         return 1
@@ -1166,7 +1214,10 @@ def main(argv=None) -> int:
     if owner.isdigit():
         import reflex_proc
         reflex_proc.when_gone(int(owner), server.shutdown)
+    hub.on_demand = os.environ.pop("REFLEX_HUB_ON_DEMAND", "") == "1"
     hub.start()
+    if hub.on_demand:
+        hub.end_when_unused()
     print(f"[hub] listening on 127.0.0.1:{args.port} (pid {os.getpid()})", flush=True)
     try:
         server.serve_forever(poll_interval=0.25)

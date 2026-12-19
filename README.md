@@ -293,6 +293,9 @@ stormrider apps export blender blender.json       # to pass it on; look through 
    MCP server (Claude Code, Cursor, Codex, Gemini…)   HTTP clients   CLI   Widget   (opt. Hermes plugin)
 ```
 
+- **Runs only when needed**: a hub that a program started by the way (any MCP client, a script, the CLI) ends 1 minute after
+  the last program that used it has closed, or after 15 minutes without use (`REFLEX_HUB_IDLE_S`, `0` = never), and starts
+  again with the next task. `stormrider hub` runs it on its own until you end it; voice mode ends it with its window.
 - **One watcher process**: MCP server, widget, CLI and plugins call `reflex_client.ensure_hub()` and proxy to the
   hub; it is started on demand. Several agents at once = still one capture loop.
 - **Hub** is the single source of truth for state, events, the kill switch and pending confirmations.

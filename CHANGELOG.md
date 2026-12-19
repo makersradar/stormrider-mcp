@@ -19,6 +19,10 @@
   Stop / Resume. Questions about risky actions are shown in full. It speaks German on a German Windows, is sharp on scaled
   screens, hides in full-screen programs and no longer takes the keyboard focus when clicked.
   `REFLEX_WIDGET_STYLE=float` brings the floating strip back.
+- **The hub only runs when it is needed.** If a program (any MCP client, a script, the CLI) started it by the way, it ends
+  with widget and Ollama 1 minute after the last program that used it has closed, or after 15 minutes without use, and
+  starts again by itself with the next task. `stormrider hub` started by you stays on as before, voice mode ends it with
+  its window. It never ends while you have stopped it with Esc Esc. `REFLEX_HUB_IDLE_S` changes the 15 minutes, `0` = never.
 - Agent: "take a screenshot" works. The picture is saved in `Pictures/Stormrider` on this PC and copied to the clipboard;
   the model only gets the file name. Only on request, and the model can no longer choose where files are written.
 - Voice: an answer that was already told on the way is not read aloud a second time. No error message after Ctrl+C.
