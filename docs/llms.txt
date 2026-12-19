@@ -21,7 +21,7 @@ Directory listing: https://glama.ai/mcp/servers/makersradar/stormrider-mcp
 - Measured: a Notepad task took 46-74 s with 1-2 images with Stormrider versus 223-294 s with 23-28 images with screenshot-based computer use, same agent.
 - Safety: real mouse or keyboard input pauses the agent; Esc Esc stops it and only the user can lift the stop; confirmation before risky clicks (send, delete, buy, pay); password fields blacked out before any model sees an image; the hub binds 127.0.0.1 and needs a per-user token.
 - Privacy: Stormrider sends no telemetry and needs no cloud service. The agent's model sees what Stormrider returns (mostly text; images only via reflex_look over MCP). With a local model nothing leaves the PC.
-- MCP tools (13): reflex_look, reflex_tree, reflex_act, reflex_do, reflex_find, reflex_read, reflex_describe, reflex_check, reflex_wait_settled, reflex_wait_change, reflex_state, reflex_control, reflex_camera.
+- MCP tools (14): reflex_look, reflex_tree, reflex_act, reflex_do, reflex_find, reflex_read, reflex_describe, reflex_check, reflex_app, reflex_wait_settled, reflex_wait_change, reflex_state, reflex_control, reflex_camera.
 
 ## Pages
 

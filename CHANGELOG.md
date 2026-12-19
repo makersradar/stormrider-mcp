@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+- **App profiles: Stormrider learns your programs.** Say "remember for Blender: export always as STL in millimetres" and
+  it is used from then on whenever that program is in front. Ways through a program that worked, and were checked on the
+  screen, are kept too (with what did not work) and shown to the agent for similar tasks; ways that fail more often than
+  they work are dropped.
+  - One readable file per program in `~/.stormrider-mcp/apps/`. Stormrider does not upload the files; what fits the task
+    is sent to the model you chose, like the rest of the task.
+  - Kept: names of buttons, menus and fields, shortcuts, and the wording of your task without the typed text, addresses
+    and long numbers. Not kept: typed text, list entries, page content. Nothing is learned in browsers.
+  - Only you can teach it: the agent may remember something only if you asked for it, other MCP clients need your Yes.
+  - `stormrider apps` lists, shows, teaches, forgets, exports and imports profiles. New MCP tool `reflex_app`.
+- Agent: typing into an element found with `reflex_tree` is no longer refused when another window is in front.
+
 ## 0.7.0 — 2026-12-19
 - **Changed:** the push-to-talk key is now right Ctrl (bottom row, easier to hold) instead of F9. `--key f9` brings the old
   one back, e.g. on laptops without a right Ctrl key. New choices: `num0` and the mouse buttons `mouse4`, `mouse5`, `middle`.

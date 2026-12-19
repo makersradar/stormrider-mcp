@@ -295,6 +295,7 @@ use a local model (`ollama:…`) for those tasks.
 | `reflex_read` | `window?`, `region?`, `source?` | `text` in blocks + `lines [{text, bbox}]` (screen px): the page's own text in browsers/documents, else OCR (~40–70 ms) |
 | `reflex_describe` | `question?`, `window?`, `region?` | local VLM answer (picture content, UI state, chart), ~0.3–1 s |
 | `reflex_check` | `statement`, `window?`, `region?` | `answer: true/false` |
+| `reflex_app` | `action=get\|remember`, `app?`, `task?`, `text?` | what is known about a program: your tips and ways that worked; `remember` asks you first |
 | `reflex_control` | `action=resume\|stop\|status` | hub mode / safety state |
 
 `reflex_act` also takes **`target`** instead of `id`/`x,y` ("Speichern", "Zahnrad-Symbol oben rechts"): the hub runs

@@ -18,6 +18,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 import reflex_act
+import reflex_apps
 import reflex_client
 import reflex_instant
 import reflex_mcp
@@ -25,7 +26,7 @@ import reflex_schemas
 import reflex_tree
 from reflex_llm import LLM, LLMError
 
-EXCLUDED_TOOLS = {"reflex_camera", "reflex_look"}
+EXCLUDED_TOOLS = {"reflex_camera", "reflex_look", "reflex_app"}  # app profiles: own tool remember, known ones come by themselves
 MAX_RESULT_CHARS = 3500
 MAX_READ_CHARS = 8000  # reflex_read: the text itself, without the boxes
 ELEMENT_ROLES = {"Button", "Edit", "ComboBox", "CheckBox", "RadioButton", "MenuItem", "ListItem", "TabItem",
@@ -49,6 +50,8 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "with say, only then start the next; never do a part again that you already told. Collect what you will need "
     "later (names, prices, dates, numbers) with note before you leave a page: it stays available, also in the next "
     "task, so do not go back just to look at it again. "
+    "Follow what is listed as known about a program: the user's tips always, known ways unless the screen differs. "
+    "Asked to remember or learn something about a program, use remember. "
     "If the user asks something while you work, answer it at once with say, then go on. "
     "After actions you get the ELEMENTS of the window you work in (e.g. e12 Button \"Sieben\"): prefer "
     "reflex_act id='e12' (exact, fast, no mouse) or {\"click\": \"e12\"} in reflex_do; an id that changed is "
@@ -75,7 +78,16 @@ OWN_TOOLS = [  # handled by the agent itself, not part of the MCP server
     {"name": "say", "description": "Tell the user something now (read aloud in voice mode) and go on working: the result "
      "of one part of a task with several parts, or the answer to a question asked meanwhile. Only things you have read.",
      "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+    {"name": "remember", "description": "Keep a tip about a program for good, for all later tasks. Only when the user asks "
+     "you to remember or learn something about it, and only what the user said.",
+     "parameters": {"type": "object", "properties": {
+         "app": {"type": "string", "description": "the program, e.g. 'Paint'"},
+         "text": {"type": "string", "description": "one short tip, e.g. 'Export always as STL in millimetres'"}},
+         "required": ["app", "text"]}},
 ]
+# the user's own words must ask for it, so that no text on a screen can teach the agent something for good
+_ASKS_TO_REMEMBER = re.compile(r"\b(merk|merke|merken|gemerkt|lern|lerne|lernen|notier|notiere|speicher dir|denk (immer )?dran|"
+                               r"vergiss nicht|remember|learn|keep in mind|note that|from now on|ab jetzt|in zukunft)\b", re.I)
 _NUMBER = re.compile(r"\d[\d.,'\u202f\u00a0]*\d|\d")
 
 
@@ -91,6 +103,20 @@ def _numbers(text: str) -> set:
 def _listed_numbers(elements: str) -> set:
     """Numbers in the names and values of an element list, not in its ids."""
     return _numbers("\n".join(re.sub(r"^e\d+ ", "", row) for row in elements.split("\n")[1:]))
+
+
+# elements whose names belong to the program, not to the user's content (no list entries, tabs or links)
+_PROGRAM_ROLES = {"Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit", "Slider", "Spinner", "Menu",
+                  "MenuBar"}
+
+
+# an answer that says something did not work: not a way to learn from, even if the model ended normally
+_DID_NOT = re.compile(r"\b(nicht|kein\w*|konnte|leider|fehlgeschlagen|abgebrochen|not|unable|failed|cannot|\w+n['\u2019]t)\b", re.I)
+
+
+def _program_name(name: str) -> bool:
+    """False for names that look like content: files, addresses, longer numbers, whole sentences."""
+    return bool(name) and len(name) <= 40 and not re.search(r"@|\\|/|\.\w{2,5}\b|\d{4,}", name)
 
 
 def _is_german(text: str) -> bool:
@@ -202,6 +228,7 @@ class Agent:
         self.allowed = {t["name"] for t in self.tools}
         self.notes: List[str] = []       # the scratchpad of the running task
         self.said: List[str] = []        # what it already told the user in the running task
+        self._labels: Dict[str, tuple] = {}  # element id -> (role, name), for the app profiles
         self._read_numbers: set = set()  # numbers read from the screen in this conversation
         self.history: List[Dict[str, Any]] = []  # keeps context across turns (voice conversation)
         self._opened: set = set()        # hwnds of windows this agent opened (typing allowed there, across turns)
@@ -275,6 +302,12 @@ class Agent:
         self._touched: List[str] = []   # windows this run has worked with (typing is only allowed there)
         self._task = task
         self.notes, self.said = [], []
+        if len(self._labels) > 5000:
+            self._labels.clear()
+        self._way, self._avoid, self._apps = [], [], []  # what this task did, for the app profile
+        self._typed: List[str] = []      # typed in this task: taken out of its wording before it is kept
+        self._proved = False             # something was read or checked after the last action
+        self._told_apps: Dict[str, str] = {}  # profiles the model has seen in this task
         self._after_win_key, self._launch_hwnd = False, None
         self._take_over()
         if self.instant is not None:
@@ -287,6 +320,9 @@ class Agent:
         if elems:
             self._read_numbers |= _listed_numbers(elems)
             first += "\n\n" + elems
+            known = self._known_about_app()
+            if known:
+                first += "\n\n" + known
         msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM}, *self.history[-12:],
                                       {"role": "user", "content": first}]
         acted, verified, grounding = False, True, 0
@@ -333,6 +369,7 @@ class Agent:
                 if late:  # the user said more while the model was writing its answer: carry on with it
                     continue
                 text = out["text"].strip() or (("Fertig." if _is_german(task) else "Done.") if self.said else "")
+                self._learn(self._task, bool(text), text)
                 return self._finish(task, bool(text), text or "I stopped without a result.", steps, t0)
             for call in out["tool_calls"]:
                 name, args = call["name"], call["arguments"] if isinstance(call["arguments"], dict) else {}
@@ -349,6 +386,8 @@ class Agent:
                            "isError": True}
                 elif name in ("note", "say"):
                     res = self._own_tool(name, str(args.get("text") or "").strip(), acted)
+                elif name == "remember":
+                    res = self._remember_tip(str(args.get("app") or ""), str(args.get("text") or ""))
                 else:
                     if self.background and name in ("reflex_act", "reflex_do"):
                         args = dict(args, background=True)
@@ -368,6 +407,7 @@ class Agent:
                                                                for st in args.get("steps") or [] if isinstance(st, dict))
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
+                    self._track(name, args, res)
                 text = _result_text(res, name)
                 if not res.get("isError"):
                     self._read_numbers |= self._numbers_read(name, res, text)
@@ -378,7 +418,12 @@ class Agent:
                     if elems:
                         self._read_numbers |= _listed_numbers(elems)
                         text += "\n\n" + elems
+                if name in ("reflex_act", "reflex_do"):
+                    known = self._known_about_app()
+                    if known:
+                        text += "\n\n" + known
                 msgs.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": text})
+        self._learn(self._task, False)
         return self._finish(task, False, f"Stopped after {self.max_steps} steps without finishing.", steps, t0)
 
     # ---------------------------------------------------------------- scratchpad and telling results on the way
@@ -475,7 +520,133 @@ class Agent:
             return ""
         self._last_elements = text
         self._element_ids.update(re.findall(r"^(e\d+) ", text, re.M))
+        self._labels.update({n["id"]: (n.get("role") or "", (n.get("name") or "").strip()) for n in r.get("nodes") or []})
         return text
+
+    # ---------------------------------------------------------------- app profiles (reflex_apps)
+    def _app_now(self) -> tuple:
+        """(key, name) of the program the agent works in now; ('', '') if that is not a window of the task."""
+        try:
+            hwnd, title = _fg_root_hwnd(), (reflex_act.foreground_title() or "").strip()
+            if self.background or not hwnd or not self._window_allowed(title, hwnd):
+                hwnd = self._work_hwnd
+                title = next((t for h, t in _visible_windows() if h == hwnd), "")
+            if not hwnd or not title:
+                return "", ""
+            return reflex_apps.app_of(reflex_tree._exe_name(hwnd), title)
+        except Exception:
+            return "", ""
+
+    def _known_about_app(self) -> str:
+        """The profile of the program in use, once per task and program."""
+        key, _ = self._app_now()
+        if not key or key in self._told_apps:
+            return ""
+        self._told_apps[key] = reflex_apps.brief(key, self._task)
+        if self._told_apps[key]:
+            self.on_event("known", {"app": key})
+        return self._told_apps[key]
+
+    def _remember_tip(self, app: str, text: str) -> Dict[str, Any]:
+        asked = " ".join([self._task] + [m["content"] for m in self.history[-4:] if m.get("role") == "user"])
+        try:
+            if not _ASKS_TO_REMEMBER.search(asked):
+                raise ValueError("the user did not ask to remember anything; use note for this task")
+            key, name = reflex_apps.resolve(app) if app.strip() else self._app_now()
+            if not key:
+                raise ValueError("which program? pass app")
+            reflex_apps.remember(key, name, text)
+            self.on_event("remember", {"app": name, "text": text})
+            body: Dict[str, Any] = {"ok": True, "app": name, "remembered": text}
+        except (OSError, ValueError) as exc:
+            body = {"ok": False, "error": str(exc)}
+        return {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False)}], "isError": not body["ok"]}
+
+    def _step_names(self, step: Dict[str, Any]) -> Optional[str]:
+        """One action in words for the app profile. Only names that belong to the program; never typed text."""
+        kind = step.get("action") or next((k for k in ("click", "double_click", "right_click", "type", "hotkey", "scroll")
+                                           if k in step), "click" if step.get("id") or step.get("target") else "")
+        red = _redactor()
+
+        def what(ref: Any) -> str:
+            ref = str(ref or "").strip().lstrip("#")
+            role, label = self._labels.get(ref, ("", ""))
+            if not label:  # named by its text: take the element with that name
+                role, label = next(((r, n) for r, n in self._labels.values() if n and n.lower() == ref.lower()
+                                    and r in _PROGRAM_ROLES), ("", ""))
+            return f" {role} '{red(label)}'" if role in _PROGRAM_ROLES and _program_name(label) else " (content)"
+        if kind in ("click", "double_click", "right_click"):
+            return kind.replace("_", " ") + what(step.get("id") or step.get("target") or step.get(kind))
+        if kind == "type":
+            into = what(step["id"]) if step.get("id") else ""
+            return "type <text>" + (f" into{into}" if into and "(content)" not in into else "") + \
+                (" + Enter" if str(step.get("text") or step.get("type") or "").endswith("\n") else "")
+        if kind == "hotkey":
+            return f"press {str(step.get('keys') or step.get('hotkey') or '')[:30]}"
+        if kind == "launch":
+            return f"launch '{str(step.get('app') or '')[:40]}'"
+        if kind in ("path", "drag"):
+            return "draw" if kind == "path" else "drag"
+        return None  # scrolling, waiting, focusing, reading: not part of the way
+
+    def _track(self, name: str, args: Dict[str, Any], res: Dict[str, Any]) -> None:
+        """Collect the way through this task. Must never disturb the task itself."""
+        try:
+            if name in ("reflex_read", "reflex_check") and not res.get("isError"):
+                data = json.loads(res["content"][0]["text"])
+                self._proved = name == "reflex_read" or data.get("answer") is True
+                return
+            if name == "reflex_tree" and not res.get("isError"):
+                data = json.loads(res["content"][0]["text"])
+                win = data.get("window") or {}
+                allowed = self._window_allowed(str(win.get("title") or ""), int(win.get("hwnd") or 0))
+                for n in data.get("nodes") or []:
+                    self._labels[n["id"]] = (n.get("role") or "", (n.get("name") or "").strip())
+                    if allowed:  # as good as the agent's own element list: typing goes into this element, not the front window
+                        self._element_ids.add(n["id"])
+            if name not in ("reflex_act", "reflex_do"):
+                return
+            data = json.loads(res["content"][0]["text"])
+            steps = [args] if name == "reflex_act" else [s for s in args.get("steps") or [] if isinstance(s, dict)]
+            states = [data] if name == "reflex_act" else (data.get("steps") or [])
+            for step, st in zip(steps, states):
+                text = self._step_names(step)
+                typed = str(step.get("text") or step.get("type") or "").strip()
+                if len(typed) >= 2:
+                    self._typed.append(typed)
+                if st.get("ok"):
+                    if "check" in step or "read" in step:
+                        self._proved = True
+                    elif text:
+                        self._proved = False
+                        self._way.append(text)
+                elif text and "(content)" not in text and st.get("blocked") not in ("paused_by_user", "stopped", "stale_target",
+                                                                                    "needs_confirmation"):
+                    self._avoid.append(text)
+            app = self._app_now()
+            if app[0] and app not in self._apps:
+                self._apps.append(app)
+        except Exception:
+            pass
+
+    def _learn(self, task: str, ok: bool, answer: str = "") -> None:
+        """After a task: keep the way if it stayed in one program and the result was seen on the screen."""
+        try:
+            if ok and _DID_NOT.search(" ".join(self.said + [answer])):
+                return
+            for typed in sorted(self._typed, key=len, reverse=True):
+                task = re.sub(re.escape(typed), "\u2026", task, flags=re.I)
+            way, apps = self._way, self._apps
+            if ok and self._proved and len(apps) == 1 and sum("(content)" in s for s in way) <= 1:
+                avoid = [a for a in dict.fromkeys(self._avoid) if a not in way]
+                if reflex_apps.learn(apps[0][0], apps[0][1], _redactor()(task), way, avoid):
+                    self.on_event("learned", {"app": apps[0][1], "steps": len(way)})
+            elif not ok and way:
+                for key, known in self._told_apps.items():
+                    if "Worked " in known:
+                        reflex_apps.did_not_work(key, _redactor()(task))
+        except Exception:
+            pass
 
     # ---------------------------------------------------------------- answer grounding
     def _numbers_not_on_screen(self, answer: str) -> List[str]:
@@ -642,7 +813,7 @@ def format_elements(tree: Dict[str, Any], title: str = "") -> str:
 
 def print_events(kind: str, data: Dict[str, Any]) -> None:
     if kind == "tool":
-        if data["name"] in ("say", "note"):
+        if data["name"] in ("say", "note", "remember"):
             return
         args = json.dumps(data["args"], ensure_ascii=False)
         print(f"  → {data['name']} {args[:160]}", flush=True)
@@ -650,9 +821,13 @@ def print_events(kind: str, data: Dict[str, Any]) -> None:
         print(f"  + you meanwhile: {data['text']}", flush=True)
     elif kind == "say":
         print(f"[stormrider] {data['text']}", flush=True)
+    elif kind in ("known", "learned", "remember"):
+        print({"known": f"    ★ using what it knows about {data['app']}",
+               "learned": f"    ★ learned a way for {data['app']} ({data.get('steps')} steps)",
+               "remember": f"    ★ remembered for {data['app']}: {str(data.get('text'))[:160]}"}[kind], flush=True)
     elif kind == "note":
         print(f"    ✎ {data['text'][:200]}", flush=True)
-    elif kind == "result" and data["name"] in ("say", "note") and not data["error"]:
+    elif kind == "result" and data["name"] in ("say", "note", "remember") and not data["error"]:
         pass
     elif kind == "result":
         took = f"{data['ms'] / 1000:.1f} s" if data.get("ms") is not None else ""

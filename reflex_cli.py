@@ -208,6 +208,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["agent"]:
         import reflex_agent
         return reflex_agent.run(argv[1:])
+    if argv[:1] == ["apps"]:
+        import reflex_apps
+        return reflex_apps.run(argv[1:])
     if argv[:1] == ["voice"]:
         import reflex_voice
         return reflex_voice.run(argv[1:])
@@ -245,6 +248,7 @@ def main(argv=None) -> int:
 
     sub.add_parser("agent", help="let a model of your choice (OpenRouter, OpenAI, Gemini, Anthropic, Ollama) do a desktop task")
     sub.add_parser("voice", help="(WIP) talk to your PC: push-to-talk, local speech recognition, spoken answers")
+    sub.add_parser("apps", help="what Stormrider has learned about your programs: list, show, teach, forget, export, import")
     sub.add_parser("setup", help="download the local vision models (Ollama grounding model + icon detector)")
     sub.add_parser("mcp", help="run the MCP stdio server").set_defaults(fn=cmd_mcp)
 

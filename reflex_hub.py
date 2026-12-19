@@ -229,6 +229,33 @@ class Hub:
         self.event("confirm", "allowed" if allowed else "denied/timeout")
         return allowed
 
+    def app(self, action: str, name: str, task: str = "", text: str = "") -> dict:
+        """App profiles for MCP clients. Remembering asks the user: a client may have the text from a web page."""
+        import reflex_apps
+        try:
+            if name.strip().lower() in ("", "foreground"):
+                import reflex_tree
+                _, hwnd, title = reflex_tree._resolve_window("foreground")
+                key, shown = reflex_apps.app_of(reflex_tree._exe_name(int(hwnd or 0)), title)
+            else:
+                key, shown = reflex_apps.resolve(name)
+            if not key:
+                return {"ok": False, "error": "which program? pass app"}
+            if action == "get":
+                known = reflex_apps.brief(key, task)
+                return {"ok": True, "app": shown, "known": known or f"nothing known about {shown} yet"}
+            if action != "remember":
+                return {"ok": False, "error": "action must be get or remember"}
+            text = reflex_apps._clean(text)
+            if not text:
+                return {"ok": False, "error": "text is empty"}
+            if not self.request_confirmation(f"Remember for {shown}? {text}", timeout_s=30.0, background=True):
+                return {"ok": False, "blocked": "needs_confirmation", "error": "the user did not confirm it; do not retry"}
+            reflex_apps.remember(key, shown, text)
+            return {"ok": True, "app": shown, "remembered": text}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
     def answer_confirm(self, cid: str, allow: bool) -> bool:
         with self.lock:
             rec = self.confirms.get(cid)
@@ -970,6 +997,9 @@ def make_handler(hub: Hub):
                 return self._json(hub.control(str(body.get("action") or ""),
                                               source=str(body.get("source") or "agent"),
                                               wait_ms=int(body.get("wait_ms") or 0)))
+            if u.path == "/app":
+                return self._json(hub.app(str(body.get("action") or "get"), str(body.get("app") or ""),
+                                          str(body.get("task") or ""), str(body.get("text") or "")))
             if u.path == "/talk_key":
                 return self._json(hub.set_talk_key(int(body.get("vk") or 0), int(body.get("pid") or 0)))
             if u.path == "/confirm":

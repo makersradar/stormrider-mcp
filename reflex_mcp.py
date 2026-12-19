@@ -3,7 +3,7 @@
 Thin client of the local hub (single watcher process on 127.0.0.1:8765, started
 on demand). Tools: reflex_state, reflex_wait_settled, reflex_wait_change,
 reflex_look, reflex_tree, reflex_act, reflex_do, reflex_find, reflex_read, reflex_describe,
-reflex_check, reflex_control, reflex_camera.
+reflex_check, reflex_app, reflex_control, reflex_camera.
 
 Run directly:  python reflex_mcp.py
 Logs go to stderr only; stdout carries protocol messages exclusively.
@@ -39,7 +39,8 @@ INSTRUCTIONS = (
     "you really need to see pixels. When you already know several steps (keypad input, a form, a known menu "
     "path), send them as ONE reflex_do plan instead of one reflex_act each - much faster. Always pass "
     "window='<title>' with type/hotkey: keys go to the foreground window, the hub then focuses the right one or "
-    "refuses. Use reflex_wait_settled / reflex_wait_change instead of sleeping.\n"
+    "refuses. Use reflex_wait_settled / reflex_wait_change instead of sleeping. Before working in a program, "
+    "reflex_app action='get' tells what the user taught about it and which ways worked before.\n"
     "Safety: the user can take over at any time by moving the mouse (mode paused_by_user -> reflex_control "
     "resume with wait_ms, once) or stop you with Esc Esc (mode stopped -> stop working and tell the user; you "
     "cannot resume it). Risky clicks (send, delete, buy, pay) ask the user for confirmation; a 'No' or timeout "
@@ -206,6 +207,11 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 res = reflex_client.describe(str(args.get("question") or ""), win, region)
             else:
                 res = reflex_client.check(str(args.get("statement") or ""), win, region)
+            return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
+
+        if name == "reflex_app":
+            res = reflex_client.app(str(args.get("action") or "get"), str(args.get("app") or ""),
+                                    str(args.get("task") or ""), str(args.get("text") or ""))
             return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
 
         if name == "reflex_do":
