@@ -24,6 +24,7 @@ model involved.</sub></p>
 
 | Date | |
 |---|---|
+| 2026-12-19 | **0.7.0** — **Tasks with several parts** without loops: a scratchpad, results told on the way. **Web pages are read from their own text**, so a price stays with its listing. Push-to-talk is now right Ctrl. Safety: only one hub per port. |
 | 2026-12-19 | **0.6.0** — **Keep talking while it works**: correct it, add a task or say "stop". Natural **local voice without a GPU** (ZONOS3), Ollama starts and stops with the hub, web pages and UI-tree hits are handled faster, and important fixes for pausing and Esc Esc. |
 | 2026-12-16 | **0.5.0** — **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. |
 | 2026-12-16 | **0.4.0** — `reflex_do` plans in one call, built-in agent with any model (OpenRouter, OpenAI, Gemini, Anthropic, Ollama), push-to-talk voice mode, MCP Registry. |
@@ -73,7 +74,7 @@ Stormrider moves the "eyes and hands" into a local real-time loop; the agent's m
 - **Act like a human** — a 120 Hz motor in its own process: minimum-jerk mouse moves, click, drag, draw paths;
   0 late ticks, takeover detected in ~7 ms.
 - **Verify** — `reflex_check "a save dialog is open"`, `reflex_read`, `reflex_describe` with the local vision model.
-- **Talk to it** (preview) — `stormrider voice`: hold right Ctrl (F9 up to 0.6.0) and speak; correct it, add a task or say "stop" while it works.
+- **Talk to it** (preview) — `stormrider voice`: hold right Ctrl and speak; correct it, add a task or say "stop" while it works.
   Local speech recognition, natural local voices with or without a GPU. [More](#talk-to-your-pc-built-in-agent--voice-mode-work-in-progress)
 - **Stay out of your way** — background mode works through UI Automation only and never touches your mouse or keyboard.
 - **Safety first** — user takeover (any real mouse/keyboard input except voice mode's talk key pauses the agent), Esc-Esc kill switch only the
@@ -141,7 +142,7 @@ No MCP client needed: Stormrider can bring its own agent, with the model of your
 $env:OPENROUTER_API_KEY = "..."     # or OPENAI_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY, or none for Ollama
 stormrider agent "open the calculator and compute 23 * 47" --model openrouter:anthropic/claude-sonnet-4.5
 stormrider agent --json "compare the RAM offers in my browser"   # only the result as JSON, with the notes it collected
-stormrider voice --model openrouter:anthropic/claude-sonnet-4.5 --lang en    # hold right Ctrl (F9 up to 0.6.0), speak, release
+stormrider voice --model openrouter:anthropic/claude-sonnet-4.5 --lang en    # hold right Ctrl, speak, release
 ```
 
 | `--model` | provider | key (environment variable) |
@@ -210,7 +211,7 @@ webcam. OpenRouter and the model provider see that text, so do not let a cloud a
 use a local model (`ollama:…`) for those tasks.
 
 - **Voice mode** needs the extra packages: `pip install "stormrider-mcp[voice]"` (or
-  `uvx --from "stormrider-mcp[voice]" stormrider voice ...`). Hold the push-to-talk key (`--key`, default right Ctrl, up to 0.6.0 F9; e.g. `f9`, `num0`, `mouse4`; other programs do not see it meanwhile) while you
+  `uvx --from "stormrider-mcp[voice]" stormrider voice ...`). Hold the push-to-talk key (`--key`, default right Ctrl; e.g. `f9`, `num0`, `mouse4`; other programs do not see it meanwhile) while you
   speak. Speech recognition runs locally with faster-whisper (`large-v3-turbo` on an NVIDIA GPU, `small` on CPU) and the
   answer is read aloud with the Windows voice (`--no-speak` to turn that off). Your audio never leaves the PC; the
   transcribed text goes to the model you chose.
@@ -434,7 +435,7 @@ Claude Code to do something in any app. The same works in Cursor, Codex CLI, Gem
 **Does it need a GPU or a cloud API?** No. Without a GPU it uses UI Automation and OCR first and the vision model
 only when needed (`REFLEX_PROFILE=eco`); with Ollama the whole thing runs offline.
 
-**Can I talk to my PC?** Yes: `stormrider voice` — hold right Ctrl (F9 up to 0.6.0), speak, release. Simple commands like "scroll down" run
+**Can I talk to my PC?** Yes: `stormrider voice` — hold right Ctrl, speak, release. Simple commands like "scroll down" run
 instantly without any model, and you can correct it or say "stop" while it works.
 
 **Will it take over my mouse?** Only in the normal mode, and any real mouse movement pauses it. With

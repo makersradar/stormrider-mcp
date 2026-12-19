@@ -28,7 +28,7 @@
   "downloadUrl": "https://pypi.org/project/stormrider-mcp/",
   "codeRepository": "https://github.com/makersradar/stormrider-mcp",
   "license": "https://opensource.org/licenses/MIT",
-  "softwareVersion": "0.6.0",
+  "softwareVersion": "0.7.0",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
 }
 </script>
@@ -154,7 +154,7 @@ claude mcp add stormrider -- uvx stormrider-mcp</pre></div>
             <tr><td>Claude Code</td><td><code>claude mcp add stormrider -- uvx stormrider-mcp</code></td></tr>
             <tr><td>Codex CLI</td><td><code>codex mcp add stormrider -- uvx stormrider-mcp</code></td></tr>
             <tr><td>Claude Desktop, Cursor, VS Code, Gemini CLI</td><td><code>{"stormrider": {"command": "uvx", "args": ["stormrider-mcp"]}}</code> in <code>mcpServers</code></td></tr>
-            <tr><td>Voice, no MCP client</td><td><code>stormrider voice --model ollama:qwen3-vl:4b-instruct</code>, hold <kbd>F9</kbd> and speak</td></tr>
+            <tr><td>Voice, no MCP client</td><td><code>stormrider voice --model ollama:qwen3-vl:4b-instruct</code>, hold <kbd>right Ctrl</kbd> and speak</td></tr>
           </tbody>
         </table>
       </div>
@@ -184,7 +184,7 @@ claude mcp add stormrider -- uvx stormrider-mcp</pre></div>
       <details><summary>Is there an open-source alternative to OpenAI Skydive for Windows?</summary><p>Yes. Stormrider runs natively on Windows 10 and 11, is MIT licensed and works with any model or MCP client. <a href="openai-skydive-alternative-windows/">More</a></p></details>
       <details><summary>Can Claude Code control my Windows desktop?</summary><p>Yes: <code>claude mcp add stormrider -- uvx stormrider-mcp</code>, then ask Claude Code to do something in any app. Cursor, Codex CLI, Gemini CLI and Claude Desktop work the same way.</p></details>
       <details><summary>Does it need a GPU or a cloud API?</summary><p>No. Without a GPU it uses UI Automation and OCR first and the vision model only when needed. With a local model through Ollama the whole setup runs offline.</p></details>
-      <details><summary>Can I talk to my PC?</summary><p>Yes: <code>stormrider voice</code>, hold <kbd>F9</kbd>, speak, release. Speech recognition runs locally. Simple commands like "scroll down" run instantly without any model. You can correct it or say "stop" while it works, and the answer can use a natural local voice even without a GPU. Voice mode is still a preview.</p></details>
+      <details><summary>Can I talk to my PC?</summary><p>Yes: <code>stormrider voice</code>, hold <kbd>right Ctrl</kbd>, speak, release. Speech recognition runs locally. Simple commands like "scroll down" run instantly without any model. It tells you each result on the way, takes corrections or "stop" while it works, and the answer can use a natural local voice even without a GPU. Voice mode is still a preview.</p></details>
       <details><summary>Will it take over my mouse?</summary><p>In normal mode any real mouse movement pauses it. With background mode it never touches your mouse or keyboard.</p></details>
       <details><summary>Can I contribute?</summary><p>Please do. Issues tagged <em>good first issue</em> are a good start, see <a href="https://github.com/makersradar/stormrider-mcp/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p></details>
     </div>

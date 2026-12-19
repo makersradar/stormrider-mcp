@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 DEFAULT_PORT = int(os.environ.get("REFLEX_HUB_PORT", "8765"))
 
 
@@ -73,7 +73,7 @@ def _base(port: Optional[int] = None) -> str:
 
 def _request(method: str, path: str, body: Optional[Dict[str, Any]] = None,
              params: Optional[Dict[str, Any]] = None, timeout: float = 5.0,
-             port: Optional[int] = None) -> bytes:
+             port: Optional[int] = None, token: Optional[str] = None) -> bytes:
     url = _base(port) + path
     if params:
         clean = {k: v for k, v in params.items() if v is not None}
@@ -81,7 +81,7 @@ def _request(method: str, path: str, body: Optional[Dict[str, Any]] = None,
             url += "?" + urllib.parse.urlencode(clean)
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={
-        "X-Reflex-Token": get_or_create_token(),
+        "X-Reflex-Token": token or get_or_create_token(),
         "Content-Type": "application/json",
     })
     try:
@@ -130,25 +130,49 @@ def _refused_token(port: int) -> bool:
     return False
 
 
+def _retire_old_hub(port: int) -> bool:
+    """After an update a hub of version 0.6.0 or older may still run; it only knows the token from %LOCALAPPDATA%.
+    End it, so the new one can start. Never if the user stopped it with Esc Esc: that stop must not get lost."""
+    try:
+        old = (config_dir() / "token").read_text(encoding="utf-8").strip()
+        if not old or json.loads(_request("GET", "/health", port=port, token=old)).get("name") != "stormrider-mcp":
+            return False
+        if (json.loads(_request("GET", "/state", port=port, token=old)).get("hub") or {}).get("mode") == "stopped":
+            return False
+        _request("POST", "/shutdown", body={}, port=port, token=old)
+    except Exception:
+        return False
+    deadline = time.perf_counter() + 12.0
+    while time.perf_counter() < deadline:
+        if not port_taken(port):
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def ensure_hub(port: Optional[int] = None, spawn: bool = True, wait_s: float = 10.0) -> int:
     """Return the hub port, starting the hub process if it is not running."""
     p = int(port or DEFAULT_PORT)
     if hub_alive(p):
         return p
     if port_taken(p):  # never start a second hub next to one that is there
-        if _refused_token(p):
+        refused = _refused_token(p)
+        if refused and spawn and _retire_old_hub(p):
+            pass  # the port is free now
+        elif refused:
             raise HubError(f"a Stormrider hub with a different access token is already running on port {p}, probably "
                            "an older version still running. End it (Task Manager > Details: the pythonw.exe with "
                            "reflex_hub.py, or sign out and in once) and try again")
-        deadline = time.perf_counter() + wait_s
-        while time.perf_counter() < deadline:  # ours, but busy starting or under load
-            if hub_alive(p, timeout=2.0):
-                return p
-            if not port_taken(p):
-                break
-            time.sleep(0.2)
         else:
-            raise HubError(f"port {p} is in use but no Stormrider hub answers there; set REFLEX_HUB_PORT to another port")
+            deadline = time.perf_counter() + wait_s
+            while time.perf_counter() < deadline:  # ours, but busy starting or under load
+                if hub_alive(p, timeout=2.0):
+                    return p
+                if not port_taken(p):
+                    break
+                time.sleep(0.2)
+            else:
+                raise HubError(f"port {p} is in use but no Stormrider hub answers there; set REFLEX_HUB_PORT to another port")
     if not spawn:
         raise HubError("hub is not running")
     get_or_create_token()

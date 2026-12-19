@@ -76,3 +76,40 @@ def test_children_end_when_the_owner_is_killed():
     assert not child_gone.is_set() and not owner_gone.is_set()
     owner.kill()  # no cleanup code runs, as when the terminal window is closed
     assert owner_gone.wait(5) and child_gone.wait(5)
+
+
+class OldHub(BaseHTTPRequestHandler):
+    """A hub of version 0.6.0: knows only the token from the old place."""
+    mode, down = "running", False
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self):
+        ok = self.headers.get("X-Reflex-Token") == "old-token"
+        body = {"/health": b'{"name": "stormrider-mcp"}', "/state": b'{"hub": {"mode": "%s"}}' % self.mode.encode()}
+        data = body.get(self.path, b"{}") if ok else b'{"error": "unauthorized"}'
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        if ok and self.path == "/shutdown":
+            type(self).down = True
+            threading.Thread(target=lambda: (self.server.shutdown(), self.server.server_close())).start()
+    do_GET = do_POST = _reply
+
+
+@pytest.mark.parametrize("mode", ["running", "stopped"])
+def test_old_hub_is_ended_after_an_update_but_a_user_stop_is_kept(mode, tmp_path, monkeypatch):
+    (tmp_path / "token").write_text("old-token")
+    monkeypatch.setattr(rc, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(OldHub, "mode", mode)
+    monkeypatch.setattr(OldHub, "down", False)
+    s = reflex_hub.HubServer(("127.0.0.1", 0), OldHub)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    port = s.server_address[1]
+    assert rc._refused_token(port)
+    assert rc._retire_old_hub(port) is (mode == "running") and OldHub.down is (mode == "running")
+    if mode == "stopped":
+        s.shutdown()
+        s.server_close()

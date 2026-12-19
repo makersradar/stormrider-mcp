@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-19
 - **Changed:** the push-to-talk key is now right Ctrl (bottom row, easier to hold) instead of F9. `--key f9` brings the old
   one back, e.g. on laptops without a right Ctrl key. New choices: `num0` and the mouse buttons `mouse4`, `mouse5`, `middle`.
 - Voice: the push-to-talk key belongs to Stormrider while voice mode runs, other programs do not get it (F9 opened the
   reader view in Firefox). Right Ctrl shortcuts therefore need the left Ctrl key meanwhile.
 - **Tasks with several parts** ("read me my mail, then search for RAM"): fixed a loop. The check that numbers in an answer
   come from the screen only looked at the current screen, so the agent was sent back for what it had read two pages
-  earlier. Everything read during the conversation (also names in element lists) counts now, and an unconfirmed answer is given with a hint instead
-  of being replaced by "I could not confirm the result".
+  earlier. Everything read during the conversation (also names in element lists) counts now,
+  and an unconfirmed answer is given with a hint instead of being replaced by "I could not confirm the result".
 - Agent: a scratchpad (`note`) for names, prices, dates. It is kept for the next task, also after a task that failed.
 - Agent: tells the result of each part on the way (`say`) and goes on working while it is read aloud; questions asked
   meanwhile are answered at once.
@@ -17,7 +17,7 @@
   then reached one of them at random.
 - Fix: "hub did not become ready in time" when Stormrider was used from Claude Desktop and from a terminal. Windows gives
   Store apps a private copy of `%LOCALAPPDATA%`, so both had different access tokens. The token now lives in
-  `~/.stormrider-mcp/token`. After the update, end a hub of the old version once.
+  `~/.stormrider-mcp/token`. A hub of an older version that still runs after the update is ended automatically.
 - Voice: closing the terminal window ends everything voice mode started (hub, pill, Ollama, voice), not only Ctrl+C.
   A hub that was already running for other programs stays.
 - Read: web pages and documents (Firefox, Chrome, Edge) are read from the text the app itself reports, in page order,
