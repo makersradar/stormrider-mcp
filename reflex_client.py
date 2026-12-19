@@ -4,7 +4,7 @@ Every consumer (Hermes plugin, MCP server, widget, CLI) uses this module so
 there is exactly ONE watcher process: the hub. If the hub is not running,
 ``ensure_hub()`` spawns it detached and waits until /health answers.
 
-All requests carry the per-user token from %LOCALAPPDATA%\\stormrider-mcp\\token
+All requests carry the per-user token from ~/.stormrider-mcp/token
 (created on first use) so random local web pages or apps cannot grab the screen.
 """
 
@@ -35,7 +35,11 @@ def config_dir() -> Path:
 
 
 def token_path() -> Path:
-    return config_dir() / "token"
+    """In the home folder, not in %LOCALAPPDATA%: Windows gives apps from the Store (Claude Desktop) and everything
+    they start a private copy of AppData, so a hub started there and a client in a terminal had different tokens."""
+    d = Path.home() / ".stormrider-mcp"
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return d / "token"
 
 
 def get_or_create_token() -> str:
@@ -110,11 +114,41 @@ def hub_alive(port: Optional[int] = None, timeout: float = 0.6) -> bool:
         return False
 
 
+def port_taken(port: int) -> bool:
+    """Something listens on the port (a hub that is busy, a hub with another token, or another program)."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1.0)
+        return s.connect_ex(("127.0.0.1", int(port))) == 0
+
+
+def _refused_token(port: int) -> bool:
+    try:
+        _request("GET", "/health", timeout=3.0, port=port)
+    except HubError as exc:
+        return str(exc).startswith("HTTP 401")
+    return False
+
+
 def ensure_hub(port: Optional[int] = None, spawn: bool = True, wait_s: float = 10.0) -> int:
     """Return the hub port, starting the hub process if it is not running."""
     p = int(port or DEFAULT_PORT)
     if hub_alive(p):
         return p
+    if port_taken(p):  # never start a second hub next to one that is there
+        if _refused_token(p):
+            raise HubError(f"a Stormrider hub with a different access token is already running on port {p}, probably "
+                           "an older version still running. End it (Task Manager > Details: the pythonw.exe with "
+                           "reflex_hub.py, or sign out and in once) and try again")
+        deadline = time.perf_counter() + wait_s
+        while time.perf_counter() < deadline:  # ours, but busy starting or under load
+            if hub_alive(p, timeout=2.0):
+                return p
+            if not port_taken(p):
+                break
+            time.sleep(0.2)
+        else:
+            raise HubError(f"port {p} is in use but no Stormrider hub answers there; set REFLEX_HUB_PORT to another port")
     if not spawn:
         raise HubError("hub is not running")
     get_or_create_token()

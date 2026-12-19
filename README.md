@@ -259,7 +259,7 @@ use a local model (`ollama:…`) for those tasks.
                  │  Safety: WH_MOUSE_LL / WH_KEYBOARD_LL hooks, kill switch, confirmations, pw redaction │
                  │  Vision: UIA → Windows OCR → MAI-UI-2B (Ollama) + OmniParser detector  (find/read/…)  │
                  │  Motor: own child process, 120 Hz min-jerk moves / click / drag / path, takeover stop │
-                 │  HTTP API on 127.0.0.1:8765, token from %LOCALAPPDATA%\stormrider-mcp\token            │
+                 │  HTTP API on 127.0.0.1:8765, token from ~/.stormrider-mcp/token                       │
                  └───────────────────────────────────────────────────────────────────────────────────────┘
                     ▲ thin HTTP clients                                                              ▲
    MCP server (Claude Code, Cursor, Codex, Gemini…)   HTTP clients   CLI   Widget   (opt. Hermes plugin)
@@ -347,7 +347,7 @@ POST /talk_key      {"vk":120}                     push-to-talk key that does no
 POST /widget_rect   {"x":…,"y":…,"w":…,"h":…}
 ```
 ```bash
-T=$(cat "$LOCALAPPDATA/stormrider-mcp/token")
+T=$(cat ~/.stormrider-mcp/token)
 curl -s -H "X-Reflex-Token: $T" "http://127.0.0.1:8765/wait_settled?timeout_ms=3000&stable_ms=300"
 ```
 `POST /event` makes the widget flash cyan and shows the text in the panel.

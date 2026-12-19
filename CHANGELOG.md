@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Safety fix:** only one hub can run per port. On Windows a second one could listen on the same port, and pause or stop
+  then reached one of them at random.
+- Fix: "hub did not become ready in time" when Stormrider was used from Claude Desktop and from a terminal. Windows gives
+  Store apps a private copy of `%LOCALAPPDATA%`, so both had different access tokens. The token now lives in
+  `~/.stormrider-mcp/token`. After the update, end a hub of the old version once.
+- Voice: closing the terminal window ends everything voice mode started (hub, pill, Ollama, voice), not only Ctrl+C.
+  A hub that was already running for other programs stays.
 - Read: web pages and documents (Firefox, Chrome, Edge) are read from the text the app itself reports, in page order,
   instead of from a picture: exact characters, no mixed columns, ~90 ms in Firefox (OCR incl. the picture ~135 ms).
   Passwords arrive as bullets. Text scrolled out of view is not included. `source: "ocr"` forces OCR.

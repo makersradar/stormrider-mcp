@@ -95,6 +95,8 @@ class QwenSpeaker:
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(log, "w"),
                                      text=True, encoding="utf-8", env=env,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        import reflex_proc
+        reflex_proc.die_with_me(self.proc)  # also when the terminal window is closed
 
     def _read(self) -> dict:
         import json
@@ -368,6 +370,13 @@ def run(argv: Optional[List[str]] = None) -> int:
         started_hub = not reflex_client.hub_alive()
     except Exception:
         started_hub = False
+    if started_hub:  # closing the window kills us without cleanup: the hub then notices and ends by itself
+        os.environ["REFLEX_HUB_OWNER_PID"] = str(os.getpid())
+    try:  # now, not at the first spoken task: the user sees at once if something is wrong
+        reflex_client.ensure_hub()
+    except reflex_client.HubError as e:
+        print(f"error: {e}")
+        return 2
     try:
         agent = reflex_agent.Agent(a.model, on_event=reflex_agent.print_events)
     except LLMError as e:

@@ -293,6 +293,8 @@ def ensure_ollama(base: str = OLLAMA, wait_s: float = 20.0) -> Dict[str, Any]:
             _OLLAMA_PROC = subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=open(log, "w"),
                                             stderr=subprocess.STDOUT,
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            import reflex_proc
+            reflex_proc.die_with_me(_OLLAMA_PROC)
     end = time.time() + wait_s
     while time.time() < end:
         if ollama_up(base):

@@ -144,6 +144,8 @@ class ZonosSpeaker:
         self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                                      env=dict(os.environ, LLAMA_API_KEY=self.key),
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        import reflex_proc
+        reflex_proc.die_with_me(self.proc)  # also when the terminal window is closed
 
     def _request(self, path: str, body: Optional[dict] = None, timeout: float = 5.0):
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",

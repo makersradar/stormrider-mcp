@@ -2,7 +2,7 @@
 
 Runs as its own detached process (started on demand by reflex_client.ensure_hub).
 Binds 127.0.0.1 only and requires the per-user token from
-%LOCALAPPDATA%\\stormrider-mcp\\token on every request.
+~/.stormrider-mcp/token on every request.
 
 Endpoints (all need X-Reflex-Token or ?token=):
     GET  /health
@@ -1008,6 +1008,19 @@ def make_handler(hub: Hub):
     return Handler
 
 
+class HubServer(ThreadingHTTPServer):
+    """One hub per port. Python's HTTP server sets SO_REUSEADDR, which on Windows lets a second process listen on the
+    same port: requests (also pause and stop) then reach one of the hubs at random."""
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="stormrider-mcp-hub", description="stormrider-mcp local hub (watcher + HTTP API)")
     ap.add_argument("--port", type=int, default=reflex_client.DEFAULT_PORT)
@@ -1015,15 +1028,18 @@ def main(argv=None) -> int:
 
     hub = Hub(args.port)
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(hub))
+        server = HubServer(("127.0.0.1", args.port), make_handler(hub))
     except OSError as exc:
         if reflex_client.hub_alive(args.port):
             print(f"[hub] already running on :{args.port}")
             return 0
         print(f"[hub] cannot bind 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
         return 1
-    server.daemon_threads = True
     hub.server = server
+    owner = os.environ.pop("REFLEX_HUB_OWNER_PID", "")  # e.g. voice mode: its window closed -> hub, pill, Ollama end
+    if owner.isdigit():
+        import reflex_proc
+        reflex_proc.when_gone(int(owner), server.shutdown)
     hub.start()
     print(f"[hub] listening on 127.0.0.1:{args.port} (pid {os.getpid()})", flush=True)
     try:
