@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stormrider-mcp"
-version = "0.7.0"
+version = "0.8.0"
 description = "Open-source OpenAI Skydive alternative for Windows: real-time computer use for any AI agent (MCP server) with local vision, voice control and a background mode that leaves your mouse alone."
 readme = "README.md"
 requires-python = ">=3.10"

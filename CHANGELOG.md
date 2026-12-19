@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-19
 - **App profiles: Stormrider learns your programs.** Say "remember for Blender: export always as STL in millimetres" and
   it is used from then on whenever that program is in front. Ways through a program that worked, and were checked on the
   screen, are kept too (with what did not work) and shown to the agent for similar tasks; ways that fail more often than
@@ -49,6 +49,9 @@
 - Fix: covered windows of older programs that ignore display scaling were read too small, so positions found in them were
   off (e.g. at 125 %).
 - Agent: typing into an element found with `reflex_tree` is no longer refused when another window is in front.
+- Known limits: with the monitor switched off, some programs (seen with Blender) draw nothing, so Stormrider sees an empty
+  window. The speed-up for large windows needs several CPU cores. Very short words can be missed in a picture; the UI tree
+  has them in most programs. Small changes after a click are sometimes reported as `changed: false`.
 
 ## 0.7.0 — 2026-12-19
 - **Changed:** the push-to-talk key is now right Ctrl (bottom row, easier to hold) instead of F9. `--key f9` brings the old

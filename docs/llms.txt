@@ -1,6 +1,6 @@
 # Stormrider
 
-> Stormrider is a free, open-source (MIT) MCP server, local hub and voice agent for real-time computer use on Windows 10/11. It lets Claude Code, Cursor, Codex CLI, Gemini CLI, Claude Desktop or any MCP client, or its own built-in agent, see the desktop, find any button by description, move the mouse like a human and verify the result, in any Windows app. Screen vision runs locally. An open-source alternative to OpenAI Skydive for Windows. Facts as of 19 Dec 2026, version 0.7.0.
+> Stormrider is a free, open-source (MIT) MCP server, local hub and voice agent for real-time computer use on Windows 10/11. It lets Claude Code, Cursor, Codex CLI, Gemini CLI, Claude Desktop or any MCP client, or its own built-in agent, see the desktop, find any button by description, move the mouse like a human and verify the result, in any Windows app. Screen vision runs locally. An open-source alternative to OpenAI Skydive for Windows. Facts as of 19 Dec 2026, version 0.8.0.
 
 Website: https://makersradar.github.io/stormrider-mcp/
 Repository: https://github.com/makersradar/stormrider-mcp
@@ -16,6 +16,7 @@ Directory listing: https://glama.ai/mcp/servers/makersradar/stormrider-mcp
 - Local vision: Windows UI Automation tree, local OCR and a 2B GUI-grounding model (MAI-UI via Ollama). Finding by description: 78 % on a 90-target benchmark across 6 app types, about 0.3 s with a GPU. Works without a GPU (eco profile).
 - Acting: a 120 Hz mouse motor in its own process (moves, clicks, drags, drawing paths); `reflex_do` runs a whole plan in one tool call.
 - Instant commands: "scroll down", "next tab", "zoom in", "open the calculator" and similar run in milliseconds with no model, in English and German.
+- App profiles: learns your programs. Tips you teach and ways that worked are kept per program in readable local files; new ways from MCP clients need your Yes.
 - Background mode: clicks and types through UI Automation only, never touching the user's mouse or keyboard.
 - Voice: push-to-talk (right Ctrl) with local speech recognition (faster-whisper) and a local voice, with or without a GPU. You can keep talking while it works: corrections and further tasks reach the running task, "stop" cancels it. Preview.
 - Measured: a Notepad task took 46-74 s with 1-2 images with Stormrider versus 223-294 s with 23-28 images with screenshot-based computer use, same agent.

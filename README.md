@@ -24,6 +24,7 @@ model involved.</sub></p>
 
 | Date | |
 |---|---|
+| 2026-12-19 | **0.8.0** — **Stormrider learns your programs**: tips you teach and ways that worked, also in Blender and others without a UI tree. Live status **in the taskbar**. Typing works in Blender, text in large windows is found 2-3 times faster, mouse strokes are soft and can hold keys (sculpting), fewer wrong clicks in menus. |
 | 2026-12-19 | **0.7.0** — **Tasks with several parts** without loops: a scratchpad, results told on the way. **Web pages are read from their own text**, so a price stays with its listing. Push-to-talk is now right Ctrl. Safety: only one hub per port. |
 | 2026-12-19 | **0.6.0** — **Keep talking while it works**: correct it, add a task or say "stop". Natural **local voice without a GPU** (ZONOS3), Ollama starts and stops with the hub, web pages and UI-tree hits are handled faster, and important fixes for pausing and Esc Esc. |
 | 2026-12-16 | **0.5.0** — **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. |
@@ -264,7 +265,8 @@ on the screen, are kept too and shown to the agent for similar tasks.
 - One readable file per program in `~/.stormrider-mcp/apps/`. Stormrider does not upload the files; what fits the current
   task is sent to the model you chose, like the rest of the task.
 - Kept are names of buttons, menus and fields, shortcuts, and the wording of your task without the typed text. Typed text,
-  list entries and page content are not kept, and nothing is learned in browsers.
+  list entries and page content are not kept, and nothing is learned in browsers. In programs that describe no buttons to
+  Windows (Blender, games), short labels read from the picture are kept too, always only after your Yes.
 - The built-in agent learns by itself. Over MCP, agents such as Claude save the way they just went with
   `reflex_app action="learned"`: a strong model finds out a difficult way once, a small, fast one can follow it later.
 - Nothing on a screen can teach it: the agent may only remember what you asked for, and other MCP clients
