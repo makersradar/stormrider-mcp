@@ -26,6 +26,10 @@
 - Agent: "take a screenshot" works. The picture is saved in `Pictures/Stormrider` on this PC and copied to the clipboard;
   the model only gets the file name. Only on request, and the model can no longer choose where files are written.
 - Voice: an answer that was already told on the way is not read aloud a second time. No error message after Ctrl+C.
+- Fix: typing had no effect in programs with their own input handling, e.g. Blender. Text is now typed with real key
+  presses for the keyboard layout of the window (incl. AltGr and Caps Lock); only characters the keyboard has no single
+  key press for, like emoji, are still sent as Unicode.
+- Fix: bringing a window to the front could swallow the first typed character and shrank maximized windows.
 - Fix: covered windows of older programs that ignore display scaling were read too small, so positions found in them were
   off (e.g. at 125 %).
 - Agent: typing into an element found with `reflex_tree` is no longer refused when another window is in front.

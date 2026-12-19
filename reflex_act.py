@@ -75,6 +75,17 @@ if IS_WINDOWS:
     _user32.MapVirtualKeyW.restype = ctypes.c_uint
     _user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
     _user32.VkKeyScanW.restype = ctypes.c_short
+    _user32.VkKeyScanExW.argtypes = [wintypes.WCHAR, ctypes.c_void_p]
+    _user32.VkKeyScanExW.restype = ctypes.c_short
+    _user32.MapVirtualKeyExW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+    _user32.MapVirtualKeyExW.restype = ctypes.c_uint
+    _user32.GetKeyboardLayout.argtypes = [wintypes.DWORD]
+    _user32.GetKeyboardLayout.restype = ctypes.c_void_p
+    _user32.GetKeyState.argtypes = [ctypes.c_int]
+    _user32.GetKeyState.restype = ctypes.c_short
+    _user32.ToUnicodeEx.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.c_ubyte), wintypes.LPWSTR,
+                                    ctypes.c_int, ctypes.c_uint, ctypes.c_void_p]
+    _user32.ToUnicodeEx.restype = ctypes.c_int
     _user32.GetSystemMetrics.argtypes = [ctypes.c_int]
     _user32.GetForegroundWindow.restype = ctypes.c_void_p
     _user32.GetWindowTextW.argtypes = [ctypes.c_void_p, wintypes.LPWSTR, ctypes.c_int]
@@ -124,8 +135,9 @@ def _move_abs(x: float, y: float) -> None:
     _mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, nx, ny)
 
 
-def _send_vk(vk: int, up: bool = False) -> None:
-    scan = int(_user32.MapVirtualKeyW(vk, 0))
+def _send_vk(vk: int, up: bool = False, scan: Optional[int] = None) -> None:
+    if scan is None:
+        scan = int(_user32.MapVirtualKeyW(vk, 0))
     flags = KEYEVENTF_KEYUP if up else 0
     if vk in _EXTENDED:
         flags |= KEYEVENTF_EXTENDEDKEY
@@ -237,9 +249,76 @@ def hotkey(keys: Any) -> Dict[str, Any]:
     return {"ok": True, "method": "sendinput_hotkey", "keys": "+".join(str(t) for t in tokens)}
 
 
+_VK_SHIFT, _VK_CONTROL, _VK_MENU, _VK_CAPITAL, _VK_ALTGR = 0x10, 0x11, 0x12, 0x14, 0xA5
+_VK_UNASSIGNED = 0xE8
+_SHIFT_BIT, _ALTGR_BITS = 1, 6  # VkKeyScanEx shift state: 1 = Shift, 2 = Ctrl, 4 = Alt; Ctrl+Alt = AltGr
+_IME_LANGS = {0x04, 0x11, 0x12, 0x2A}  # Chinese, Japanese, Korean, Vietnamese: real keys would start a composition
+
+
+def _foreground_layout() -> int:
+    """Keyboard layout of the window the keys go to (0 = unknown)."""
+    fg = _user32.GetForegroundWindow()
+    tid = _user32.GetWindowThreadProcessId(ctypes.c_void_p(fg), None) if fg else 0
+    return int(_user32.GetKeyboardLayout(tid) or 0) if tid else 0
+
+
+def _char_key(ch: str, layout: int, caps: bool = False) -> Optional[Tuple[int, int, int]]:
+    """(vk, scan, shift state) of the key press that gives exactly `ch` on this layout, or None if no single one does."""
+    if len(ch) != 1 or ord(ch) > 0xFFFF or not ch.isprintable() or not layout or (layout & 0x3FF) in _IME_LANGS:
+        return None
+    found = _user32.VkKeyScanExW(ch, layout)
+    if found == -1:
+        return None
+    vk, mods = found & 0xFF, (found >> 8) & 0xFF
+    if mods & ~_SHIFT_BIT not in (0, _ALTGR_BITS):  # Ctrl or Alt alone is a shortcut, not a character
+        return None
+    scan = int(_user32.MapVirtualKeyExW(vk, 0, layout))
+    # Caps Lock may swap the case, and a dead key (^ on a German keyboard) gives nothing until the next key: ask Windows.
+    for m in ((mods, mods ^ _SHIFT_BIT) if caps else (mods,)):
+        state = (ctypes.c_ubyte * 256)()
+        state[_VK_CAPITAL] = 1 if caps else 0
+        if m & _SHIFT_BIT:
+            state[_VK_SHIFT] = 0x80
+        if m & _ALTGR_BITS:
+            state[_VK_CONTROL] = state[_VK_MENU] = 0x80
+        buf = ctypes.create_unicode_buffer(8)
+        # flag 4: leave the keyboard state of the system alone
+        if _user32.ToUnicodeEx(vk, scan, state, buf, len(buf), 4, layout) == 1 and buf[0] == ch:
+            return vk, scan, m
+    return None
+
+
+def _press_char(vk: int, scan: int, mods: int) -> None:
+    held = ([_VK_SHIFT] if mods & _SHIFT_BIT else []) + ([_VK_ALTGR] if mods & _ALTGR_BITS else [])
+    pressed: List[int] = []
+    try:
+        for m in held:
+            pressed.append(m)
+            _send_vk(m, False)
+        _send_vk(vk, False, scan)
+        _send_vk(vk, True, scan)
+    finally:
+        for m in reversed(pressed):
+            _send_vk(m, True)
+
+
+def _send_unicode(ch: str) -> None:
+    data = ch.encode("utf-16-le")
+    for i in range(0, len(data), 2):
+        unit = int.from_bytes(data[i:i + 2], "little")
+        for flags in (KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP):
+            inp = _INPUT(type=INPUT_KEYBOARD)
+            inp.u.ki = _KEYBDINPUT(0, unit, flags, 0, None)
+            _send(inp)
+
+
 def type_text(text: str, per_char_s: float = 0.006) -> Dict[str, Any]:
+    """Type with real key presses; programs with their own input handling (Blender, many games) ignore Unicode input.
+    Characters the keyboard layout has no single key press for (emoji, other scripts) are still sent as Unicode."""
     set_dpi_aware()
-    n = 0
+    layout = _foreground_layout()
+    caps = bool(_user32.GetKeyState(_VK_CAPITAL) & 1)
+    n = as_unicode = 0
     for ch in str(text):
         if ch == "\n":
             _tap_vk(0x0D)
@@ -248,29 +327,30 @@ def type_text(text: str, per_char_s: float = 0.006) -> Dict[str, Any]:
         elif ch == "\r":
             continue
         else:
-            data = ch.encode("utf-16-le")
-            for i in range(0, len(data), 2):
-                unit = int.from_bytes(data[i:i + 2], "little")
-                down = _INPUT(type=INPUT_KEYBOARD)
-                down.u.ki = _KEYBDINPUT(0, unit, KEYEVENTF_UNICODE, 0, None)
-                _send(down)
-                up = _INPUT(type=INPUT_KEYBOARD)
-                up.u.ki = _KEYBDINPUT(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, None)
-                _send(up)
+            key = _char_key(ch, layout, caps)
+            if key:
+                _press_char(*key)
+            else:
+                _send_unicode(ch)
+                as_unicode += 1
         n += 1
         if per_char_s:
             time.sleep(per_char_s)
-    return {"ok": True, "method": "sendinput_unicode_type", "chars": n}
+    res: Dict[str, Any] = {"ok": True, "method": "sendinput_type", "chars": n}
+    if as_unicode:
+        res["unicode_chars"] = as_unicode  # some programs ignore these
+    return res
 
 
 def focus_window(hwnd: int) -> Dict[str, Any]:
     set_dpi_aware()
     h = ctypes.c_void_p(int(hwnd))
-    try:
-        _user32.ShowWindow(h, 9)  # SW_RESTORE
-    except Exception:
-        pass
+    minimized = bool(_user32.IsIconic(h))
+    if minimized:  # only then: SW_RESTORE would also shrink a maximized window
+        _user32.ShowWindow(h, 9)
     fg = int(_user32.GetForegroundWindow() or 0)
+    if fg == int(hwnd) and not minimized:
+        return {"ok": True, "method": "already_in_front", "hwnd": int(hwnd), "foreground": fg}
     cur_tid = _kernel32.GetCurrentThreadId()
     fg_tid = _user32.GetWindowThreadProcessId(ctypes.c_void_p(fg), None) if fg else 0
     tgt_tid = _user32.GetWindowThreadProcessId(h, None)
@@ -283,7 +363,11 @@ def focus_window(hwnd: int) -> Dict[str, Any]:
             except Exception:
                 pass
     try:
-        _tap_vk(0x12)  # Alt tap unlocks SetForegroundWindow for background processes
+        # Alt unlocks SetForegroundWindow for background processes. Alt alone would also open the menu bar, which then
+        # swallows the first typed character; an unassigned key in between prevents that.
+        _send_vk(_VK_MENU, False)
+        _tap_vk(_VK_UNASSIGNED)
+        _send_vk(_VK_MENU, True)
         _user32.BringWindowToTop(h)
         ok = bool(_user32.SetForegroundWindow(h))
     finally:
