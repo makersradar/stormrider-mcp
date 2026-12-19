@@ -29,7 +29,7 @@ def _hub_with_fake_motor():
     drawn = []
 
     class Motor:
-        def path(self, pts, speed, hold):
+        def path(self, pts, speed, hold, smooth=None):
             drawn.append(pts)
 
     h._motor = lambda: Motor()

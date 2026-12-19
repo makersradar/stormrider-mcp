@@ -329,7 +329,9 @@ stormrider apps export blender blender.json       # to pass it on; look through 
 
 `reflex_act` also takes **`target`** instead of `id`/`x,y` ("Speichern", "Zahnrad-Symbol oben rechts"): the hub runs
 `find` and acts only if `conf ≥ min_conf` (0.6), otherwise it returns `blocked: low_confidence` with the candidate.
-`click`, `drag`, `move` and `path` (`points [[x,y],…]`, `hold`, `speed`) run on the 120 Hz motor process.
+`click`, `drag`, `move` and `path` (`points [[x,y],…]`, `hold`, `speed`, `smooth`) run on the 120 Hz motor process. Strokes start and end
+softly at an even speed; bends become curves, sharp corners stay corners (`smooth: false` = exact straight lines). `hold_keys` (`shift`, `ctrl`,
+`alt`) is held during click, path and drag, `button` (`left`, `right`, `middle`) during path and drag, e.g. for sculpting and turning a 3D view.
 
 **Plans instead of single steps.** When the agent already knows the next steps, `reflex_do` saves one model round-trip
 per step: typing 23 × 47 = into the Windows Calculator and checking the display is one call that runs in ~6.7 s,

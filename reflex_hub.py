@@ -477,11 +477,15 @@ class Hub:
                                      use="uia" if background else "uia,ocr,vlm")
             if not found.get("ok"):
                 return {"ok": False, "error": f"target not found: {target!r}", "found": found}
+            found, doubt = self._doubt(action, target, found, body)
+            if doubt:
+                found["conf"] = min(float(found.get("conf") or 0), 0.3)
             min_conf = float(body.get("min_conf", 0.6) if body.get("min_conf") is not None else 0.6)
             if float(found.get("conf") or 0) < min_conf:
                 return {"ok": False, "blocked": "low_confidence",
                         "error": f"found {target!r} only with conf {found.get('conf')} < {min_conf}: verify "
-                                 "(reflex_look / reflex_check) or pass min_conf lower / x,y explicitly",
+                                 "(reflex_look / reflex_check) or pass min_conf lower / x,y explicitly"
+                                 + (f". Reason: {doubt}" if doubt else ""),
                         "found": found}
             if action == "path":  # points/strokes are fractions 0..1 of the target's box (e.g. a canvas)
                 bx, by, bw, bh = [float(v) for v in found["bbox"]]
@@ -555,6 +559,10 @@ class Hub:
             "ratio": settled.get("last_change_ratio"),
         }
         win_after = reflex_act.foreground_title()
+        self._last_press = None
+        if res.get("ok") and action in ("click", "double_click", "right_click", "hotkey"):
+            self._last_press = (time.time(), ((found or {}).get("window") or {}).get("hwnd"),
+                                bool(tiles) or win_after != win_before)
         if found is not None:
             res["found"] = {k: found.get(k) for k in ("bbox", "point", "conf", "source", "total_ms")}
             res["found"].update({k: v for k, v in (found.get("detail") or {}).items()
@@ -698,13 +706,47 @@ class Hub:
         except reflex_motor.Refused as exc:
             return {"ok": False, "error": f"motor refused: {exc}"}
 
+    _last_press = None  # (time, window, did anything change) of the last click or hotkey
+
+    def _doubt(self, action: str, target: str, found: dict, body: dict) -> tuple:
+        """(found, reason to doubt it or None) for a target that was not read as text but guessed from the picture.
+        Two cases where such a guess is mostly wrong: the click before changed nothing (the menu did not open, so its
+        entry cannot be there), and a click into the middle of something that fills much of the window."""
+        if not str(found.get("source") or "").startswith("vlm") or action not in (
+                "click", "double_click", "right_click", "type"):
+            return found, None
+        win = found.get("window") or {}
+        at, hwnd, changed = self._last_press or (0.0, None, True)
+        if not changed and time.time() - at < 5.0 and hwnd in (None, win.get("hwnd")):
+            time.sleep(0.25)  # maybe it only opened late: read once more, as text only
+            again = self.vision.find(target, window=body.get("window", "foreground"), use="uia,ocr")
+            if again.get("ok"):
+                return again, None
+            return found, "the click or key press before changed nothing (did a menu not open?) and this text is not there"
+        (_, _, w, h), rect = found.get("bbox") or (0, 0, 0, 0), win.get("rect") or (0, 0, 0, 0)
+        if w * h > 0.15 * max(1, (rect[2] - rect[0]) * (rect[3] - rect[1])):
+            return found, "only a large area was found, not an element with this name"
+        return found, None
+
     def _run_act(self, act, action: str, body: dict, rec, text):
         ctrl = rec["ctrl"] if rec else None
         node = rec["node"] if rec else None
+        held = {"keys": body["hold_keys"]} if body.get("hold_keys") else {}
+        if held:
+            import reflex_motor
+            held["keys"] = reflex_motor.hold_keys(held["keys"])
+            if action not in ("click", "double_click", "right_click", "path", "drag") or self._motor() is None:
+                return {"ok": False, "error": "hold_keys works with click, path and drag on the motor process"}
+        if body.get("button"):
+            if body["button"] not in ("left", "right", "middle"):
+                return {"ok": False, "error": "button is left, right or middle"}
+            if action not in ("path", "drag"):
+                return {"ok": False, "error": "button is for path and drag; use right_click for a right click"}
+            held["button"] = body["button"]
         if action in ("click", "double_click", "right_click"):
             # Foreground: items UIA can only "select" (tool radio buttons, list/tab items) get a real click,
             # because apps such as Paint report Select as done and ignore it. Background mode keeps the pattern.
-            if (ctrl is not None and action in ("click", "double_click") and body.get("x") is None
+            if (ctrl is not None and not held and action in ("click", "double_click") and body.get("x") is None
                     and (node or {}).get("role") not in self._SELECT_ROLES):
                 m = act.try_uia_click(ctrl, double=(action == "double_click"))
                 if m:
@@ -713,7 +755,7 @@ class Hub:
             motor = self._motor()
             if motor is not None:
                 return self._motor_call(motor.click, x, y, "right" if action == "right_click" else "left",
-                                        double=(action == "double_click"))
+                                        double=(action == "double_click"), **held)
             return act.click(x, y, "right" if action == "right_click" else "left", double=(action == "double_click"))
         if action == "move":
             x, y = self._coords(body, node)
@@ -730,7 +772,8 @@ class Hub:
                 return {"ok": False, "error": "path needs the motor process"}
             for st in strokes:  # several strokes in one call: a whole drawing without one model step per line
                 res = self._motor_call(motor.path, [(float(q[0]), float(q[1])) for q in st],
-                                       speed=float(body.get("speed") or 1200), hold=bool(body.get("hold", True)))
+                                       speed=float(body.get("speed") or 1200), hold=bool(body.get("hold", True)),
+                                       smooth=body.get("smooth"), **held)
                 if not res.get("ok"):
                     return res
             return {"ok": True, "method": "motor", "strokes": len(strokes)}
@@ -761,7 +804,9 @@ class Hub:
                 dist = ((float(to[0]) - float(frm[0])) ** 2 + (float(to[1]) - float(frm[1])) ** 2) ** 0.5
                 speed = max(200.0, dist / max(0.12, int(body.get("duration_ms") or 500) / 1000.0))
                 return self._motor_call(motor.drag, (float(frm[0]), float(frm[1])), (float(to[0]), float(to[1])),
-                                        speed=speed)
+                                        speed=speed, **held)
+            if held:
+                return {"ok": False, "error": "drag with another button needs the motor process"}
             return act.drag(float(frm[0]), float(frm[1]), float(to[0]), float(to[1]),
                             int(body.get("duration_ms") or 500))
         if action == "focus_window":

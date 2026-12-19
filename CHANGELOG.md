@@ -33,6 +33,13 @@
 - App profiles also learn ways in programs that describe no buttons to Windows (Blender, games): short labels found
   exactly as text are kept ("click text 'Add'"), file names, numbers and sentences are not, and every new way of this
   kind needs the user's Yes.
+- Mouse strokes are drawn like by a hand: soft start and end, even speed, curves through the given points, sharp corners
+  stay corners (`smooth: false` for exact straight lines). New for sculpting, 3D views and multiple selection: `hold_keys`
+  (shift, ctrl, alt) and `button` (middle, right) for path and drag, `hold_keys` also for clicks.
+- Fix: strokes given with many points ran up to three times too slowly.
+- Fix: after a pause in which you moved the mouse, the first mouse action was taken for another takeover.
+- Fix: when a menu did not open, its entry was guessed from the picture and clicked somewhere else. Such guesses, and
+  clicks into the middle of a large area, are now refused as `low_confidence` with the reason.
 - Fix: typing had no effect in programs with their own input handling, e.g. Blender. Text is now typed with real key
   presses for the keyboard layout of the window (incl. AltGr and Caps Lock); only characters the keyboard has no single
   key press for, like emoji, are still sent as Unicode.

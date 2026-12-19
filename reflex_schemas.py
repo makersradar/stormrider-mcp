@@ -60,7 +60,9 @@ SCHEMAS: List[Dict[str, Any]] = [
         "move / path (points:[[x,y],…], hold=true draws/drags along them; strokes:[[[x,y],…],…] draws several lines in "
         "one call; with target='Zeichenfläche' the coordinates are fractions 0..1 of that element's box, so a drawing "
         "lands on the canvas without knowing pixels) and click/drag run on a 120 Hz motor with "
-        "smooth human-like moves. "
+        "smooth human-like moves. Strokes start and end softly; gentle bends become curves, sharp corners stay corners. "
+        "hold_keys='shift' / 'ctrl' / 'alt' / 'ctrl+shift' holds them during click/path/drag (sculpting: shift smooths, ctrl "
+        "inverts; selecting: ctrl+click adds); button='middle' orbits the view in most 3D programs. "
         "Every call passes the safety layer: user input pauses, 2x Esc stops, risky labels (Senden/Löschen/Kaufen/"
         "Bezahlen/Send/Delete/Buy/Pay) or risky=true need a Ja/Nein confirmation in the widget (timeout = No).",
         {
@@ -73,6 +75,9 @@ SCHEMAS: List[Dict[str, Any]] = [
             "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "polyline for action=path: screen px, or fractions 0..1 of target's box when target is given"},
             "hold": {"type": "boolean", "description": "path: hold the left button (draw/drag) - default true"},
             "speed": {"type": "number", "description": "path speed px/s (default 1200)"},
+            "smooth": {"type": "boolean", "description": "path: true = one curve through all points, false = exact straight lines (technical drawings); default: bends become curves, sharp or single corners stay"},
+            "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "path/drag: button to hold (default left)"},
+            "hold_keys": {"type": "string", "description": "modifier keys held during click/path/drag: shift, ctrl, alt, joined with +"},
             "id": {"type": "string", "description": "element id from reflex_tree (e.g. 'e12'); acts through UI Automation without the mouse where it can. Checked right before acting: if the element changed or is gone -> blocked: stale_target"},
             "x": {"type": "number", "description": "screen x (physical px)"},
             "y": {"type": "number", "description": "screen y (physical px)"},
