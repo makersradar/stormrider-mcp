@@ -599,7 +599,10 @@ class Agent:
             rec, task = self._rec, self._rec.wording(task)
             if ok and not rec.problem():
                 key, name = rec.apps[0]
-                if reflex_apps.learn(key, name, task, rec.way, rec.dead_ends()):
+                if rec.by_text():  # names read from the picture: only for programs without a UI tree, and the user decides
+                    if reflex_apps.without_tree(reflex_client.tree(window=str(self._work_hwnd or "foreground"), max_depth=8)):
+                        reflex_client.app("learn", name, task[:160], key=key, steps=rec.way, avoid=rec.dead_ends())
+                elif reflex_apps.learn(key, name, task, rec.way, rec.dead_ends()):
                     self.on_event("learned", {"app": name, "steps": len(rec.way)})
             elif not ok and rec.way:
                 for key, known in self._told_apps.items():

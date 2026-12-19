@@ -30,6 +30,9 @@
   window for a rotated page. Such windows are now read in tiles (a Blender window: 26 of 26 labels instead of 3).
 - Finding and reading text in large windows is 2-3 times faster (4K window: about 80-110 ms instead of 200-270 ms):
   the tiles are read in parallel.
+- App profiles also learn ways in programs that describe no buttons to Windows (Blender, games): short labels found
+  exactly as text are kept ("click text 'Add'"), file names, numbers and sentences are not, and every new way of this
+  kind needs the user's Yes.
 - Fix: typing had no effect in programs with their own input handling, e.g. Blender. Text is now typed with real key
   presses for the keyboard layout of the window (incl. AltGr and Caps Lock); only characters the keyboard has no single
   key press for, like emoji, are still sent as Unicode.

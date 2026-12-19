@@ -103,6 +103,8 @@ def _learned(args: Dict[str, Any]) -> Dict[str, Any]:
         _WAY.way = steps
         return {"ok": False, "error": "not learned: " + problem, **listed}
     key, name = _WAY.apps[0]
+    if _WAY.by_text() and not reflex_apps.without_tree(reflex_client.tree(window=name, max_depth=8)):
+        return {"ok": False, "error": "not learned: " + reflex_apps.HAS_TREE, **listed}
     res = reflex_client.app("learn", name, _WAY.wording(task)[:160], key=key, steps=_WAY.way, avoid=_WAY.dead_ends())
     _WAY.start()
     return res
@@ -186,6 +188,9 @@ def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: A
                 for k in ("blocked", "error", "method"):
                     if r.get(k):
                         rec[k] = r[k]
+                hit = {k: v for k, v in (r.get("found") or {}).items() if k in ("role", "name")}
+                if hit:
+                    rec["found"] = hit
                 if (r.get("window") or {}).get("new_window"):
                     rec["new_window"] = (r.get("window") or {}).get("after")
         except Exception as exc:

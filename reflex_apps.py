@@ -10,7 +10,8 @@ One readable JSON file per program in ~/.stormrider-mcp/apps/ (never uploaded by
 tips   come from the user only (said to the agent, typed in the CLI, or confirmed with Yes in the pill).
 ways   are written by this code from the steps of a task that was verified on the screen: names of buttons, menus and
        fields and shortcuts, never typed text, list entries or page content. Browsers are left out: there the names
-       belong to web pages, and a page must not be able to teach the agent anything.
+       belong to web pages, and a page must not be able to teach the agent anything. In programs that describe no
+       buttons to Windows (Blender, games) short labels read from the picture count too, but only after the user's Yes.
 """
 
 from __future__ import annotations
@@ -247,6 +248,30 @@ def _program_name(name: str) -> bool:
     return bool(name) and len(name) <= 40 and not re.search(r"@|\\|/|\.\w{2,5}\b|\d{4,}", name)
 
 
+def _label_text(name: str) -> bool:
+    """Stricter, for names read from the picture, where nothing says what is a menu and what is content: a short label of
+    words, as menus and buttons have them ("Add Modifier", "2D Animation", "Save As...")."""
+    name = (name or "").strip()
+    return (_program_name(name) and len(name) <= 30 and len(name.split()) <= 4 and not re.search(r"\d\d", name)
+            and bool(re.fullmatch(r"[\w &'+\-]+(\.{3}|\u2026)?", name)) and "_" not in name and sum(c.isalpha() for c in name) >= 2)
+
+
+HAS_TREE = "names were read from the picture although this program describes its buttons itself: use ids from reflex_tree"
+
+
+def without_tree(dump: Any) -> bool:
+    """True if a window describes nothing but its frame (Blender, games, many CAD programs): no named element below the
+    title bar. Only there may names read from the picture be learned; elsewhere they could be mails, files, contacts."""
+    if not isinstance(dump, dict) or not dump.get("ok"):
+        return False
+    nodes = [n for n in dump.get("nodes") or [] if n.get("bbox")]
+    bars = [n["bbox"] for n in nodes if n.get("role") == "TitleBar"]
+    if not bars:
+        return False
+    bottom = max(b[1] + b[3] for b in bars)
+    return not any(n.get("name") and n["bbox"][1] >= bottom for n in nodes if n.get("role") not in ("Window", "Pane"))
+
+
 def redactor():
     """Replace the Windows user name and profile path with <user> (they show up in paths, titles, account names)."""
     pats = []
@@ -297,6 +322,8 @@ class Recorder:
             if not label:  # named by its text: take the element with that name
                 role, label = next(((r, n) for r, n in self.labels.values() if n and n.lower() == ref.lower()
                                     and r in _PROGRAM_ROLES), ("", ""))
+            if role == "text":
+                return f" text '{red(label)}'" if _label_text(label) else " (content)"
             return f" {role} '{red(label)}'" if role in _PROGRAM_ROLES and _program_name(label) else " (content)"
         if kind in ("click", "double_click", "right_click"):
             return kind.replace("_", " ") + what(step.get("id") or step.get("target") or step.get(kind))
@@ -345,7 +372,7 @@ class Recorder:
                         "paused_by_user", "stopped", "stale_target", "needs_confirmation"):
                     self.avoid.append(text)
             app = app_now()
-            if app[0] and app not in self.apps:
+            if app[0] and app[0] not in [a[0] for a in self.apps]:  # a dialog of the same program has another title
                 self.apps.append(app)
         except Exception:
             pass
@@ -363,6 +390,10 @@ class Recorder:
         if sum("(content)" in s for s in self.way) > 1:
             return "too many steps depend on content (list entries, texts, positions) instead of buttons and menus"
         return ""
+
+    def by_text(self) -> bool:
+        """Some steps were found by reading the picture."""
+        return any(" text '" in s for s in self.way)
 
     def dead_ends(self) -> List[str]:
         return [a for a in dict.fromkeys(self.avoid) if a not in self.way]

@@ -223,3 +223,61 @@ def test_clicks_by_label_are_named_by_the_element_found():
     res = {"content": [{"type": "text", "text": json.dumps({"ok": True, "found": {"role": "Button", "name": "Speichern"}})}]}
     r.track("reflex_act", {"action": "click", "target": "der Speichern-Knopf"}, res, lambda: ("x", "X"))
     assert r.way == ["click Button 'Speichern'"]
+
+
+# ---------------------------------------------------------------- programs without a UI tree (Blender, CAD, games)
+def _recorded(*targets, app=("blender", "Blender 5.3")):
+    rec = apps.Recorder()
+    steps = [{"click": t} for t in targets]
+    states = [{"ok": True, "found": {"role": "text", "name": t}} for t in targets]
+    res = {"content": [{"text": json.dumps({"steps": states + [{"ok": True}]})}]}
+    rec.track("reflex_do", {"steps": steps + [{"check": "done"}]}, res, lambda: app)
+    return rec
+
+
+BARE = {"ok": True, "nodes": [{"role": "TitleBar", "name": "", "bbox": [20, 3, 3820, 35]},
+                              {"role": "Button", "name": "Minimieren", "bbox": [3662, 1, 60, 37]}]}
+
+
+def test_menu_names_read_from_the_picture_are_recorded():
+    rec = _recorded("Add", "Mesh", "Cylinder")
+    assert rec.way == ["click text 'Add'", "click text 'Mesh'", "click text 'Cylinder'"] and not rec.problem() and rec.by_text()
+
+
+@pytest.mark.parametrize("name", ["Mira-Pinsel.blend", "Platte_100x100x3", "Rechnung 2026", "a.b@example.org", "C:\\Users",
+                                  "Hallo, kannst du mir das schicken", "12", "\u20ac"])
+def test_content_read_from_the_picture_is_not(name):
+    assert _recorded(name, "Mesh").way[0] == "click (content)"
+
+
+def test_only_programs_without_a_tree_may_teach_by_picture():
+    assert apps.without_tree(BARE)
+    mail = dict(BARE, nodes=BARE["nodes"] + [{"role": "ListItem", "name": "Nachricht", "bbox": [10, 200, 300, 20]}])
+    assert not apps.without_tree(mail) and not apps.without_tree({"ok": False}) and not apps.without_tree({"ok": True, "nodes": []})
+
+
+def test_a_dialog_of_the_same_program_is_not_another_program():
+    rec = _recorded("File", "Export")
+    rec.track("reflex_act", {"action": "click", "target": "Export STL"},
+              {"content": [{"text": json.dumps({"ok": True, "found": {"role": "text", "name": "Export STL"}})}]},
+              lambda: ("blender", "Blender File View"))
+    rec.proved = True
+    assert rec.apps == [("blender", "Blender 5.3")] and not rec.problem()
+
+
+def test_the_agent_asks_before_it_keeps_names_from_the_picture(agent, monkeypatch):
+    asked = []
+    monkeypatch.setattr(ra.reflex_client, "app", lambda *a, **k: asked.append((a, k)) or {"ok": True})
+    monkeypatch.setattr(ra.reflex_client, "tree", lambda **k: BARE)
+    agent._rec = _recorded("Add", "Mesh", "Cylinder")
+    agent._learn("f\u00fcge einen Zylinder ein", True)
+    assert asked[0][1]["key"] == "blender" and apps.all_profiles() == []
+    monkeypatch.setattr(ra.reflex_client, "tree", lambda **k: {"ok": True, "nodes": []})
+    agent._learn("f\u00fcge einen Zylinder ein", True)
+    assert len(asked) == 1
+
+
+def test_plans_say_what_they_hit(monkeypatch):
+    import reflex_mcp
+    monkeypatch.setattr(reflex_mcp.reflex_client, "act", lambda b: {"ok": True, "found": {"role": "text", "name": "Add", "bbox": [1, 2, 3, 4]}})
+    assert reflex_mcp.do_plan([{"click": "Add"}])["steps"][0]["found"] == {"role": "text", "name": "Add"}

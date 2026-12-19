@@ -559,6 +559,8 @@ class Hub:
             res["found"] = {k: found.get(k) for k in ("bbox", "point", "conf", "source", "total_ms")}
             res["found"].update({k: v for k, v in (found.get("detail") or {}).items()
                                  if k in ("role", "name") and found.get("source") == "uia"})
+            if found.get("source") == "ocr" and (found.get("detail") or {}).get("text_score") == 1.0:
+                res["found"].update(role="text", name=target)  # read on the screen exactly like this
         res["acted_ms"] = acted_ms
         res["settled"] = {"result": settled.get("result"), "waited_ms": settled.get("waited_ms"),
                           "ui_state": settled.get("ui_state")}
