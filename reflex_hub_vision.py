@@ -321,6 +321,38 @@ class HubVision:
                 "conf": round(score, 3), "source": "uia", "ms": round((time.perf_counter() - t0) * 1000, 1),
                 "detail": {"role": node.get("role"), "name": node["name"], "id": node.get("id")}}
 
+    # -------------------------------------------------------------- the same text several times
+    _seen = _before = None  # (time, window, where its words begin): last reading / last one before an action
+    _pressed_at = None
+
+    def note_action(self, point=None) -> None:
+        """Something was clicked or pressed: what was read before it is the 'before' picture from now on."""
+        self._before, self._pressed_at = self._seen, point
+
+    def _choose(self, where, origin, region, ocr, boxes):
+        """Of several places with the same text, take one that appeared after the last action: it belongs to the menu or
+        dialog that was just opened. Of several new ones the nearest to the last click. None = no reason to choose."""
+        box, _, hwnd, _ = where
+        place = lambda b: (b[0] + origin[0] + b[2] / 2, b[1] + origin[1] + b[3] / 2)
+        new = []
+        if len(boxes) > 1 and self._before and time.time() - self._before[0] < 60 and self._before[1] == (hwnd, tuple(box)):
+            old = self._before[2]
+            for b in boxes:
+                x, y = b[0] + origin[0], b[1] + origin[1]
+                if not any(abs(x - ox) < 6 and abs(y - oy) < 6 for ox, oy in old):  # no word began here before
+                    new.append(b)
+            if len(new) == len(boxes):  # all moved, e.g. the window was scrolled: says nothing
+                new = []
+        if not region:
+            self._seen = (time.time(), (hwnd, tuple(box)), [(w["bbox"][0] + origin[0], w["bbox"][1] + origin[1])
+                                                            for ln in ocr.get("lines") or [] for w in ln.get("words") or []])
+        if not new:
+            return None
+        if self._pressed_at:
+            px, py = self._pressed_at
+            new.sort(key=lambda b: (place(b)[0] - px) ** 2 + (place(b)[1] - py) ** 2)
+        return new[0]
+
     # -------------------------------------------------------------- API
     def find(self, query: str, window: Any = "foreground", mode: str = "precise",
              use: str = "uia,ocr,vlm", region: Optional[List[int]] = None) -> Dict[str, Any]:
@@ -355,11 +387,14 @@ class HubVision:
             if res is not None:
                 return self._found(query, res, info, t0)
         with self._lock:  # one model query at a time (Ollama serializes anyway)
-            res = rv.find(img, query, use=",".join(s for s in layers if s != "uia"), mode=mode)
+            res = rv.find(img, query, use=",".join(s for s in layers if s != "uia"), mode=mode,
+                          choose=lambda ocr, boxes: self._choose(where, origin, region, ocr, boxes))
         if res.get("ok"):
             bx, by, bw, bh = res["bbox"]
             res["bbox"] = [bx + origin[0], by + origin[1], bw, bh]
             res["point"] = [res["point"][0] + origin[0], res["point"][1] + origin[1]]
+            if res.get("detail", {}).get("also_at"):
+                res["detail"]["also_at"] = [[x + origin[0], y + origin[1]] for x, y in res["detail"]["also_at"]]
             if "vlm_point" in res.get("detail", {}):
                 vp = res["detail"]["vlm_point"]
                 res["detail"]["vlm_point"] = [vp[0] + origin[0], vp[1] + origin[1]]

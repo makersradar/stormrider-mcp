@@ -188,7 +188,7 @@ def do_plan(steps: List[Dict[str, Any]], window: str = "foreground", min_conf: A
                 for k in ("blocked", "error", "method"):
                     if r.get(k):
                         rec[k] = r[k]
-                hit = {k: v for k, v in (r.get("found") or {}).items() if k in ("role", "name")}
+                hit = {k: v for k, v in (r.get("found") or {}).items() if k in ("role", "name", "also_at")}
                 if hit:
                     rec["found"] = hit
                 if (r.get("window") or {}).get("new_window"):

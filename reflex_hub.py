@@ -560,6 +560,8 @@ class Hub:
         }
         win_after = reflex_act.foreground_title()
         self._last_press = None
+        if self.vision is not None and hasattr(self.vision, "note_action"):
+            self.vision.note_action((found or {}).get("point"))
         if res.get("ok") and action in ("click", "double_click", "right_click", "hotkey"):
             self._last_press = (time.time(), ((found or {}).get("window") or {}).get("hwnd"),
                                 bool(tiles) or win_after != win_before)
@@ -569,6 +571,8 @@ class Hub:
                                  if k in ("role", "name") and found.get("source") == "uia"})
             if found.get("source") == "ocr" and (found.get("detail") or {}).get("text_score") == 1.0:
                 res["found"].update(role="text", name=target)  # read on the screen exactly like this
+            if (found.get("detail") or {}).get("also_at"):
+                res["found"]["also_at"] = found["detail"]["also_at"]  # the same text is there too: was it the right one?
         res["acted_ms"] = acted_ms
         res["settled"] = {"result": settled.get("result"), "waited_ms": settled.get("waited_ms"),
                           "ui_state": settled.get("ui_state")}

@@ -279,11 +279,17 @@ def _text_in_box(ocr: Dict[str, Any], box, pad: int = 4) -> str:
 
 def ocr_match(ocr: Dict[str, Any], query: str, min_score: float = 0.86):
     """Best OCR span (1..n consecutive words) for the query. Returns (bbox, score) or (None, 0)."""
+    boxes, s = ocr_matches(ocr, query, min_score)
+    return (boxes[0] if boxes else None), s
+
+
+def ocr_matches(ocr: Dict[str, Any], query: str, min_score: float = 0.86):
+    """(all places that match the query best, in reading order; score). The same text is often on the screen twice."""
     q = _norm(query)
     if not q:
-        return None, 0.0
+        return [], 0.0
     nq = len(q.split())
-    best, best_s = None, 0.0
+    best, best_s = [], 0.0
     for ln in ocr["lines"]:
         ws = ln["words"]
         for n in range(max(1, nq - 1), nq + 2):
@@ -294,8 +300,10 @@ def ocr_match(ocr: Dict[str, Any], query: str, min_score: float = 0.86):
                     continue
                 s = difflib.SequenceMatcher(None, q, t).ratio()
                 if s > best_s:
-                    best, best_s = _union([w["bbox"] for w in span]), s
-    return (best, best_s) if best_s >= min_score else (None, best_s)
+                    best, best_s = [_union([w["bbox"] for w in span])], s
+                elif s == best_s and best:
+                    best.append(_union([w["bbox"] for w in span]))
+    return (best, best_s) if best_s >= min_score else ([], best_s)
 
 
 # ------------------------------------------------------------------ UI element detector (OmniParser, ONNX)
@@ -552,13 +560,14 @@ def uia_match(query: str, nodes: Optional[List[Dict[str, Any]]]):
 
 def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]] = None,
          use: str = "uia,ocr,vlm", ocr_cache: Optional[Dict[str, Any]] = None,
-         mode: str = "precise", profile: Optional[str] = None) -> Dict[str, Any]:
+         mode: str = "precise", profile: Optional[str] = None, choose=None) -> Dict[str, Any]:
     """Locate a UI element/text/object described by `query` in `img`.
 
     uia_nodes: optional [{"name", "role", "bbox"}] in image coordinates (from reflex_tree), checked first.
     use:       comma list of layers to try (uia, ocr, vlm).
     mode:      "fast" (one VLM pass, ~140 ms) or "precise" (+ zoom pass, ~430 ms, far fewer off-by-one-icon misses).
     """
+    # choose(ocr, boxes) -> the box to take if the text is there several times; also called with the OCR of a miss
     t0 = time.perf_counter()
     layers = set(use.split(","))
     q = _norm(query)
@@ -584,9 +593,11 @@ def find(img: Image.Image, query: str, uia_nodes: Optional[List[Dict[str, Any]]]
     ocr = None
     if "ocr" in layers and engine("ocr"):
         ocr = ocr_cache if ocr_cache is not None else engine("ocr")(img)
-        bbox, s = ocr_match(ocr, query)
+        boxes, s = ocr_matches(ocr, query)
+        bbox = (choose(ocr, boxes) if choose else None) or (boxes[0] if boxes else None)
         if bbox:
-            return _result(bbox, s, "ocr", t0, text_score=round(s, 3))
+            more = [[round(b[0] + b[2] / 2), round(b[1] + b[3] / 2)] for b in boxes if b != bbox][:8]
+            return _result(bbox, s, "ocr", t0, text_score=round(s, 3), **({"also_at": more} if more else {}))
 
     if not parallel:  # eco: the VLM only runs when UIA and OCR found nothing
         start_vlm()

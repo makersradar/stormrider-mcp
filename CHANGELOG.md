@@ -38,6 +38,8 @@
   (shift, ctrl, alt) and `button` (middle, right) for path and drag, `hold_keys` also for clicks.
 - Fix: strokes given with many points ran up to three times too slowly.
 - Fix: after a pause in which you moved the mouse, the first mouse action was taken for another takeover.
+- Fix: when a menu entry was also written somewhere else in the window, the other place could be clicked. Text that appeared
+  after the last click now comes first; results list the other places as `also_at`.
 - Fix: when a menu did not open, its entry was guessed from the picture and clicked somewhere else. Such guesses, and
   clicks into the middle of a large area, are now refused as `low_confidence` with the reason.
 - Fix: typing had no effect in programs with their own input handling, e.g. Blender. Text is now typed with real key
