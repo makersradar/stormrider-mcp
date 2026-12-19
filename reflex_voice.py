@@ -126,6 +126,8 @@ class QwenSpeaker:
                 res = self._read()
                 if res.get("ok"):
                     return True
+                if getattr(self, "closing", False):
+                    return True
                 print(f"[voice] qwen3-tts failed ({res.get('error', '?')}){' - retrying' if attempt == 1 else ''}",
                       flush=True)
                 if self.proc.poll() is not None:
@@ -433,12 +435,13 @@ def run(argv: Optional[List[str]] = None) -> int:
     def speak(res: Dict[str, Any]) -> None:
         if res.get("instant") and res.get("ok") and res["instant"] != "launch":
             return  # scrolled / pressed / typed: you see it happen, no need to hear it
-        speech.say(res["text"])
+        if not res.get("told"):
+            speech.say(res["text"])
         speech.wait()
 
     def say_now(text: str) -> None:
         text = spoken(text)
-        if not text:
+        if not text or closing.is_set():
             return
         reflex_client.show_status("speech", "speaking")
         try:
@@ -447,6 +450,7 @@ def run(argv: Optional[List[str]] = None) -> int:
         finally:
             reflex_client.show_status("speech", "idle")
 
+    closing = threading.Event()
     speech = Speech(say_now)
 
     def on_event(kind: str, data: Dict[str, Any]) -> None:
@@ -500,6 +504,9 @@ def run(argv: Optional[List[str]] = None) -> int:
             runner.accept(text)
             talk_key(vk)  # again, in case the hub was restarted meanwhile
     except KeyboardInterrupt:
+        closing.set()
+        if local_voice:
+            speaker.closing = True  # Ctrl+C ends the voice process too: that is not a failure
         print("\n[voice] bye")
     finally:
         runner.close()

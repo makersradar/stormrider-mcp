@@ -1063,6 +1063,15 @@ def make_handler(hub: Hub):
                     return self._json(hub.vision.check(str(body.get("statement") or ""), win, region))
                 except Exception as exc:
                     return self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+            if u.path == "/screenshot":  # for the user: the caller gets the path, not the picture
+                try:
+                    import reflex_screenshot
+                    if hub.vision is None:
+                        return self._json({"ok": False, "error": "no screen capture available"})
+                    img, _, info = hub.vision.grab(str(body.get("window") or "foreground"))
+                    return self._json(info if img is None else {**reflex_screenshot.save(img), "window": info["window"]["title"]})
+                except Exception as exc:
+                    return self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
             if u.path == "/widget_rect":
                 try:
                     rects = body["rects"] if "rects" in body else [[body.get(k, 0) for k in "xywh"]]

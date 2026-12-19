@@ -250,6 +250,11 @@ def look(fresh: bool = True, save_path: Optional[str] = None, region: Optional[s
     }, port=ensure_hub(port), timeout=6.0)
 
 
+def screenshot(window: str = "foreground", port: Optional[int] = None) -> Dict[str, Any]:
+    """Picture of a window (or 'screen') for the user: a file on this PC and the clipboard. Returns only the path."""
+    return _json("POST", "/screenshot", body={"window": str(window)}, port=ensure_hub(port), timeout=15.0)
+
+
 def look_jpeg(fresh: bool = True, port: Optional[int] = None) -> bytes:
     return _request("GET", "/look.jpg", params={"fresh": 1 if fresh else 0},
                     port=ensure_hub(port), timeout=6.0)

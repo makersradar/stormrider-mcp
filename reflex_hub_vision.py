@@ -57,6 +57,28 @@ def _covered(hwnd: int, box) -> bool:
     return False
 
 
+def _unscaled(img, k: float):
+    """Programs that do not know about display scaling draw themselves smaller (by k) into the top left corner, the rest
+    stays black. Stretch the picture to the size the window has on the screen, so that positions in it are right."""
+    w, h = img.size
+    kw, kh = round(w * k), round(h * k)
+    if not 0.2 < k < 0.99 or any(img.crop(b).getbbox() for b in ((kw + 2, 0, w, h), (0, kh + 2, w, h))):
+        return img
+    return img.crop((0, 0, kw, kh)).resize((w, h))
+
+
+def _drawn_scale(hwnd: int) -> float:
+    """Scale a window draws itself in, relative to its monitor: 1.0, or e.g. 0.8 for an old program at 125 %."""
+    try:
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        x, y = wintypes.UINT(), wintypes.UINT()
+        ctypes.windll.shcore.GetDpiForMonitor(wintypes.HANDLE(user32.MonitorFromWindow(ctypes.c_void_p(hwnd), 2)), 0,
+                                              ctypes.byref(x), ctypes.byref(y))
+        return user32.GetDpiForWindow(ctypes.c_void_p(hwnd)) / x.value
+    except Exception:
+        return 1.0
+
+
 def print_window(hwnd: int, box):
     """The window's own pixels via PrintWindow(PW_RENDERFULLCONTENT), even if other windows cover it. PIL image of
     `box` (screen px) or None when the window cannot render itself (then it is all black)."""
@@ -111,6 +133,7 @@ def print_window(hwnd: int, box):
         user32.ReleaseDC(None, hdc_screen)
     if img.getbbox() is None:  # all black: the app cannot render off-screen
         return None
+    img = _unscaled(img, _drawn_scale(hwnd))
     l, t, r, b = box
     return img.crop((l - wr.left, t - wr.top, r - wr.left, b - wr.top)).copy()
 

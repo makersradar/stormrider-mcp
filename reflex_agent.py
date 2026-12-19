@@ -9,6 +9,7 @@ built-in agent: it works on compact text results only.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -52,6 +53,7 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "task, so do not go back just to look at it again. "
     "Follow what is listed as known about a program: the user's tips always, known ways unless the screen differs. "
     "Asked to remember or learn something about a program, use remember. "
+    "For a screenshot use screenshot (file and clipboard); you never get to see pictures yourself. "
     "If the user asks something while you work, answer it at once with say, then go on. "
     "After actions you get the ELEMENTS of the window you work in (e.g. e12 Button \"Sieben\"): prefer "
     "reflex_act id='e12' (exact, fast, no mouse) or {\"click\": \"e12\"} in reflex_do; an id that changed is "
@@ -84,7 +86,12 @@ OWN_TOOLS = [  # handled by the agent itself, not part of the MCP server
          "app": {"type": "string", "description": "the program, e.g. 'Paint'"},
          "text": {"type": "string", "description": "one short tip, e.g. 'Export always as STL in millimetres'"}},
          "required": ["app", "text"]}},
+    {"name": "screenshot", "description": "Take a screenshot for the user: saved as a file on this PC and copied to the "
+     "clipboard, so ctrl+v pastes it. You do not see it yourself. Only when the user asks for a screenshot.",
+     "parameters": {"type": "object", "properties": {"window": {"type": "string", "description":
+                    "'foreground' (default), 'screen' for everything, or a window title"}}}},
 ]
+_ASKS_FOR_PICTURE = re.compile(r"screen\s?-?shot|bildschirm|foto|\bbild|abbild|aufnahme|picture|capture|snapshot|snip", re.I)
 # the user's own words must ask for it, so that no text on a screen can teach the agent something for good
 _ASKS_TO_REMEMBER = re.compile(r"\b(merk|merke|merken|gemerkt|lern|lerne|lernen|notier|notiere|speicher dir|denk (immer )?dran|"
                                r"vergiss nicht|remember|learn|keep in mind|note that|from now on|ab jetzt|in zukunft)\b", re.I)
@@ -388,9 +395,12 @@ class Agent:
                            "isError": True}
                 elif name in ("note", "say"):
                     res = self._own_tool(name, str(args.get("text") or "").strip(), acted)
+                elif name == "screenshot":
+                    res = self._screenshot(str(args.get("window") or "foreground"))
                 elif name == "remember":
                     res = self._remember_tip(str(args.get("app") or ""), str(args.get("text") or ""))
                 else:
+                    args.pop("save_path", None)  # files for the user come from screenshot, at a place the user knows
                     if self.background and name in ("reflex_act", "reflex_do"):
                         args = dict(args, background=True)
                     if (self.background and name in LOOK_TOOLS and self._work_hwnd
@@ -452,6 +462,22 @@ class Agent:
         self.said.append(text)
         self.on_event("say", {"text": text})
         return reply(told=True)
+
+    def _screenshot(self, window: str) -> Dict[str, Any]:
+        asked = " ".join([self._task] + [m["content"] for m in self.history[-4:] if m.get("role") == "user"])
+        try:
+            if not _ASKS_FOR_PICTURE.search(asked):
+                raise ValueError("the user did not ask for a screenshot")
+            if self.background and self._work_hwnd and window.strip().lower() == "foreground":
+                window = str(self._work_hwnd)
+            body = reflex_client.screenshot(window)
+        except Exception as exc:
+            body = {"ok": False, "error": str(exc)}
+        if body.get("ok"):
+            self.on_event("screenshot", {"path": body["saved_to"]})
+            body = {"ok": True, "window": body.get("window"), "clipboard": body.get("clipboard"),
+                    "saved_to": "Pictures/Stormrider/" + os.path.basename(body["saved_to"])}
+        return {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False)}], "isError": not body.get("ok")}
 
     @staticmethod
     def _numbers_read(name: str, res: Dict[str, Any], text: str) -> set:
@@ -758,6 +784,8 @@ class Agent:
                "seconds": round(time.time() - t0, 2), "model": "instant" if instant else self.llm.name}
         if instant:
             res["instant"] = instant
+        if any(difflib.SequenceMatcher(None, text.lower(), s.lower()).ratio() > 0.75 for s in self.said):
+            res["told"] = True  # the answer says once more what was told on the way: no need to read it aloud again
         self.on_event("done", res)
         return res
 
@@ -829,6 +857,8 @@ def print_events(kind: str, data: Dict[str, Any]) -> None:
         print({"known": f"    ★ using what it knows about {data['app']}",
                "learned": f"    ★ learned a way for {data['app']} ({data.get('steps')} steps)",
                "remember": f"    ★ remembered for {data['app']}: {str(data.get('text'))[:160]}"}[kind], flush=True)
+    elif kind == "screenshot":
+        print(f"    ▣ screenshot: {data['path']}", flush=True)
     elif kind == "note":
         print(f"    ✎ {data['text'][:200]}", flush=True)
     elif kind == "result" and data["name"] in ("say", "note", "remember") and not data["error"]:

@@ -16,6 +16,11 @@
   Stop / Resume. Questions about risky actions are shown in full. It speaks German on a German Windows, is sharp on scaled
   screens, hides in full-screen programs and no longer takes the keyboard focus when clicked.
   `REFLEX_WIDGET_STYLE=float` brings the floating strip back.
+- Agent: "take a screenshot" works. The picture is saved in `Pictures/Stormrider` on this PC and copied to the clipboard;
+  the model only gets the file name. Only on request, and the model can no longer choose where files are written.
+- Voice: an answer that was already told on the way is not read aloud a second time. No error message after Ctrl+C.
+- Fix: covered windows of older programs that ignore display scaling were read too small, so positions found in them were
+  off (e.g. at 125 %).
 - Agent: typing into an element found with `reflex_tree` is no longer refused when another window is in front.
 
 ## 0.7.0 — 2026-12-19
