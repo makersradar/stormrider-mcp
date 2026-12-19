@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
@@ -42,8 +43,13 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "Be fast: plan several known steps with reflex_do, do not describe/check after every step, verify once at "
     "the end. To draw: ONE reflex_act action='path' with target='<canvas, e.g. Zeichenfläche>' and strokes in "
     "fractions 0..1 of the canvas (e.g. a head as a circle of ~16 points, then body, arms, legs). "
-    "Earlier turns of this conversation are done and were verified: answer only about the current task, never "
-    "re-judge earlier results from the current screen. "
+    "Earlier turns of this conversation are over: answer only about the current task, never re-judge earlier "
+    "results from the current screen; your notes from them are still valid. "
+    "Several things in one task: do them one after the other, in the order given. Finish one part, tell its result "
+    "with say, only then start the next; never do a part again that you already told. Collect what you will need "
+    "later (names, prices, dates, numbers) with note before you leave a page: it stays available, also in the next "
+    "task, so do not go back just to look at it again. "
+    "If the user asks something while you work, answer it at once with say, then go on. "
     "After actions you get the ELEMENTS of the window you work in (e.g. e12 Button \"Sieben\"): prefer "
     "reflex_act id='e12' (exact, fast, no mouse) or {\"click\": \"e12\"} in reflex_do; an id that changed is "
     "refused (stale_target) - then use the newer list. "
@@ -54,13 +60,36 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "Never type into a window the task is not about. "
     "Results must come from the screen: read them with reflex_read or reflex_check before you answer, never "
     "compute or guess them yourself. Keep going until the "
-    "task is done, then answer with ONE short sentence in the user's language saying what you did or found; "
-    "it will be read aloud, so no Markdown and no web addresses. If you cannot do it safely, say so briefly."
+    "task is done, then answer in the user's language with ONE short sentence saying what you did or found, "
+    "without repeating what you told with say. Asked to read something out, give its actual content, not only that you "
+    "found it. Everything is read aloud, so no Markdown and no web addresses. If you cannot do it safely, say so briefly."
 )
 
 
+MAX_NOTES_CHARS = 4000
+OWN_TOOLS = [  # handled by the agent itself, not part of the MCP server
+    {"name": "note", "description": "Write down something you found and will need later (your scratchpad). Returns all "
+     "notes so far. Costs nothing on the screen; can be sent together with the next action.",
+     "parameters": {"type": "object", "properties": {"text": {"type": "string", "description":
+                    "short fact, e.g. 'Offer 1: 32 GB DDR5 6000, 245 EUR, Berlin'"}}, "required": ["text"]}},
+    {"name": "say", "description": "Tell the user something now (read aloud in voice mode) and go on working: the result "
+     "of one part of a task with several parts, or the answer to a question asked meanwhile. Only things you have read.",
+     "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+]
+_NUMBER = re.compile(r"\d[\d.,'\u202f\u00a0]*\d|\d")
+
+
 def agent_tools() -> List[Dict[str, Any]]:
-    return [s for s in reflex_schemas.SCHEMAS if s["name"] not in EXCLUDED_TOOLS]
+    return [s for s in reflex_schemas.SCHEMAS if s["name"] not in EXCLUDED_TOOLS] + OWN_TOOLS
+
+
+def _numbers(text: str) -> set:
+    """Digit strings of the numbers in a text, also of groups written with spaces (1 081)."""
+    return {re.sub(r"\D", "", m.group(0)) for rx in (_NUMBER, r"\d[\d.,'\u202f\u00a0 ]*\d") for m in re.finditer(rx, text or "")}
+
+
+def _is_german(text: str) -> bool:
+    return re.search(r"[äöüß]|\b(der|die|das|und|ich|bitte|mir|auf)\b", (text or "").lower()) is not None
 
 
 def _hub_mode() -> Optional[str]:
@@ -166,6 +195,9 @@ class Agent:
         self.on_event = on_event or (lambda kind, data: None)
         self.tools = agent_tools()
         self.allowed = {t["name"] for t in self.tools}
+        self.notes: List[str] = []       # the scratchpad of the running task
+        self.said: List[str] = []        # what it already told the user in the running task
+        self._read_numbers: set = set()  # numbers read from the screen in this conversation
         self.history: List[Dict[str, Any]] = []  # keeps context across turns (voice conversation)
         self._opened: set = set()        # hwnds of windows this agent opened (typing allowed there, across turns)
         self._before_launch: set = set()  # top-level windows that existed when the agent pressed the Windows key
@@ -191,8 +223,7 @@ class Agent:
         if not self._cancel.is_set():
             return None
         self._cancel.clear()
-        return self._finish(task, False, "Abgebrochen." if re.search(r"[äöüß]|\b(der|die|das|und|ich|bitte)\b",
-                                                                    task.lower()) else "Cancelled.", steps, t0)
+        return self._finish(task, False, "Abgebrochen." if _is_german(task) else "Cancelled.", steps, t0)
 
     def _read_inputs(self, msgs: List[Dict[str, Any]]) -> str:
         """Hand what the user said meanwhile to the model; returns the added text ('' if none)."""
@@ -202,8 +233,8 @@ class Agent:
         text = " ".join(said)
         msgs.append({"role": "user", "content": f"While you were working, the user said: \"{text}\"\n"
                      "Take it into account right away: if it corrects or changes the current task, adapt and do not "
-                     "repeat what it rules out; if it is one more task, do it after the current one. Then answer both "
-                     "in one short reply."})
+                     "repeat what it rules out; if it is a question, answer it now with say; if it is one more "
+                     "task, do it after the current one."})
         self._task += " " + text  # windows named there count as named by the user (typing / element lists)
         self.on_event("input", {"text": text})
         return text
@@ -238,6 +269,7 @@ class Agent:
         t0, steps, nudges = time.time(), 0, 0
         self._touched: List[str] = []   # windows this run has worked with (typing is only allowed there)
         self._task = task
+        self.notes, self.said = [], []
         self._after_win_key, self._launch_hwnd = False, None
         self._take_over()
         if self.instant is not None:
@@ -267,7 +299,7 @@ class Agent:
                 return self._finish(task, False, f"Model error: {e}", steps, t0)
             msgs.append(out["assistant"])
             if not out["tool_calls"]:
-                if len(out["text"].strip()) < 3 and nudges < 2:  # small models sometimes stop mid-task, silently
+                if len(out["text"].strip()) < 3 and nudges < 2 and not self.said:  # small models sometimes stop mid-task, silently
                     nudges += 1
                     msgs.append({"role": "user", "content": "You stopped without an answer. Check the current state, "
                                  "finish the task with the tools, then answer in one short sentence."})
@@ -282,18 +314,20 @@ class Agent:
                 if missing and grounding < 2:
                     grounding += 1
                     msgs.append({"role": "user", "content": f"The number(s) {', '.join(missing)} from your answer are "
-                                 "NOT on the screen right now. Do not compute results yourself: finish the task in the "
-                                 "app (e.g. press '=' / Enter), read the result with reflex_read, and answer with "
-                                 "exactly what the screen shows."})
+                                 "not in anything you read from the screen. Do not compute or guess: if the result is "
+                                 "still open, finish it in the app (e.g. press '=' / Enter) and read it with "
+                                 "reflex_read; otherwise leave the number out. Do not repeat parts that are done."})
                     continue
                 if missing:
-                    return self._finish(task, False, "I could not confirm the result on the screen.", steps, t0)
+                    hint = (f"Nicht auf dem Bildschirm bestätigt: {', '.join(missing)}." if _is_german(task) else
+                            f"Not confirmed on the screen: {', '.join(missing)}.")
+                    return self._finish(task, False, f"{out['text'].strip()} ({hint})", steps, t0)
                 with self._inputs_lock:
                     late = bool(self._inputs)
                 if late:  # the user said more while the model was writing its answer: carry on with it
                     continue
-                return self._finish(task, bool(out["text"].strip()), out["text"].strip() or
-                                    "I stopped without a result.", steps, t0)
+                text = out["text"].strip() or (("Fertig." if _is_german(task) else "Done.") if self.said else "")
+                return self._finish(task, bool(text), text or "I stopped without a result.", steps, t0)
             for call in out["tool_calls"]:
                 name, args = call["name"], call["arguments"] if isinstance(call["arguments"], dict) else {}
                 if name in ("reflex_act", "reflex_do"):
@@ -307,6 +341,8 @@ class Agent:
                 if name not in self.allowed:
                     res = {"content": [{"type": "text", "text": json.dumps({"error": f"tool {name} not available"})}],
                            "isError": True}
+                elif name in ("note", "say"):
+                    res = self._own_tool(name, str(args.get("text") or "").strip(), acted)
                 else:
                     if self.background and name in ("reflex_act", "reflex_do"):
                         args = dict(args, background=True)
@@ -327,6 +363,8 @@ class Agent:
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
                 text = _result_text(res, name)
+                if name in ("reflex_read", "reflex_do") and not res.get("isError"):
+                    self._read_numbers |= _numbers(text if name == "reflex_read" else self._plan_reads(text))
                 self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text,
                                          "ms": round((time.time() - t_step) * 1000)})
                 if self.elements and name in ("reflex_act", "reflex_do"):
@@ -335,6 +373,38 @@ class Agent:
                         text += "\n\n" + elems
                 msgs.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": text})
         return self._finish(task, False, f"Stopped after {self.max_steps} steps without finishing.", steps, t0)
+
+    # ---------------------------------------------------------------- scratchpad and telling results on the way
+    def _own_tool(self, name: str, text: str, acted: bool) -> Dict[str, Any]:
+        def reply(failed: bool = False, **body):
+            return {"content": [{"type": "text", "text": json.dumps({"ok": not failed, **body}, ensure_ascii=False)}],
+                    "isError": failed}
+        if not text:
+            return reply(True, error="text is empty")
+        if name == "note":
+            if text not in self.notes:
+                self.notes.append(text)
+            while len(self.notes) > 1 and sum(map(len, self.notes)) > MAX_NOTES_CHARS:
+                self.notes.pop(0)
+            self.on_event("note", {"text": text})
+            return reply(notes=self.notes)
+        if text in self.said:
+            return reply(note="already told; go on with the next part")
+        missing = self._numbers_not_on_screen(text) if acted else []
+        if missing:
+            return reply(True, error=f"not told: {', '.join(missing)} is not in anything you read from the screen. Read "
+                                     "it with reflex_read first, or leave it out")
+        self.said.append(text)
+        self.on_event("say", {"text": text})
+        return reply(told=True)
+
+    @staticmethod
+    def _plan_reads(text: str) -> str:
+        """Only what the read steps of a reflex_do returned (not its ids, boxes and times)."""
+        try:
+            return "\n".join(str(st["text"]) for st in json.loads(text).get("steps") or [] if st.get("text"))
+        except Exception:
+            return ""
 
     # ---------------------------------------------------------------- instant commands (no model)
     def _run_instant(self, task: str, inst: "reflex_instant.Instant", t0: float) -> Dict[str, Any]:
@@ -395,10 +465,14 @@ class Agent:
 
     # ---------------------------------------------------------------- answer grounding
     def _numbers_not_on_screen(self, answer: str) -> List[str]:
-        """Numbers (3+ digits) in the answer that the screen does not show - small models like to compute
-        results themselves instead of reading them. Digit grouping is ignored (1081 == 1.081)."""
-        nums = [m.group(0) for m in re.finditer(r"\d[\d.,'\u202f\u00a0]*\d|\d", answer or "")]
-        nums = [n for n in nums if len(re.sub(r"\D", "", n)) >= 3]
+        """Numbers (3+ digits) in the answer that were neither read from the screen before, nor said by the user, nor
+        are visible now - small models like to compute results themselves instead of reading them. What was read
+        earlier counts: after "read my mail, then search the market" the mail is no longer on the screen.
+        Digit grouping is ignored (1081 == 1.081)."""
+        known = self._read_numbers | _numbers(" ".join(
+            [self._task] + [m["content"] for m in self.history if m.get("role") == "user"]))
+        nums = [m.group(0) for m in _NUMBER.finditer(answer or "")]
+        nums = [n for n in nums if len(re.sub(r"\D", "", n)) >= 3 and re.sub(r"\D", "", n) not in known]
         if not nums:
             return []
         try:
@@ -483,9 +557,16 @@ class Agent:
 
     def _finish(self, task: str, ok: bool, text: str, steps: int, t0: float,
                 instant: Optional[str] = None) -> Dict[str, Any]:
-        self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": text}]
-        res = {"ok": ok, "text": text, "steps": steps, "seconds": round(time.time() - t0, 2),
-               "model": "instant" if instant else self.llm.name}
+        kept = [text]  # the next task starts with what this one found, also when it was not finished
+        if self.said:
+            kept.append("[Already told the user: " + " / ".join(self.said)[:MAX_NOTES_CHARS] + "]")
+        if self.notes:
+            kept.append("[My notes, data read from the screen: " + " / ".join(self.notes) + "]")
+        if not ok:
+            kept.append("[This task was not finished.]")
+        self.history += [{"role": "user", "content": task}, {"role": "assistant", "content": "\n".join(kept)}]
+        res = {"ok": ok, "text": text, "notes": list(self.notes), "said": list(self.said), "steps": steps,
+               "seconds": round(time.time() - t0, 2), "model": "instant" if instant else self.llm.name}
         if instant:
             res["instant"] = instant
         self.on_event("done", res)
@@ -547,10 +628,18 @@ def format_elements(tree: Dict[str, Any], title: str = "") -> str:
 
 def print_events(kind: str, data: Dict[str, Any]) -> None:
     if kind == "tool":
+        if data["name"] in ("say", "note"):
+            return
         args = json.dumps(data["args"], ensure_ascii=False)
         print(f"  → {data['name']} {args[:160]}", flush=True)
     elif kind == "input":
         print(f"  + you meanwhile: {data['text']}", flush=True)
+    elif kind == "say":
+        print(f"[stormrider] {data['text']}", flush=True)
+    elif kind == "note":
+        print(f"    ✎ {data['text'][:200]}", flush=True)
+    elif kind == "result" and data["name"] in ("say", "note") and not data["error"]:
+        pass
     elif kind == "result":
         took = f"{data['ms'] / 1000:.1f} s" if data.get("ms") is not None else ""
         if data["error"]:
@@ -569,13 +658,19 @@ def run(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--background", action="store_true", help="never touch your mouse/keyboard: act only through "
                                                               "UI Automation (refuses what needs the real mouse)")
     p.add_argument("--no-instant", action="store_true", help="send everything to the model (no instant commands)")
+    p.add_argument("--json", action="store_true", help="print only the result as JSON, with the notes it collected "
+                                                        "(for scripts and other agents)")
     a = p.parse_args(argv)
     try:
-        agent = Agent(a.model, a.max_steps, print_events, instant=False if a.no_instant else None,
+        agent = Agent(a.model, a.max_steps, None if a.json else print_events, instant=False if a.no_instant else None,
                       background=True if a.background else None)
     except LLMError as e:
-        print(f"error: {e}")
+        print(json.dumps({"ok": False, "error": str(e)}) if a.json else f"error: {e}")
         return 2
+    if a.json:
+        res = agent.run(" ".join(a.task))
+        sys.stdout.buffer.write((json.dumps(res, ensure_ascii=False) + "\n").encode("utf-8"))
+        return 0 if res["ok"] else 1
     print(f"[agent] {agent.llm.name}")
     res = agent.run(" ".join(a.task))
     how = "instant, no model" if res.get("instant") else f"{res['steps']} steps"

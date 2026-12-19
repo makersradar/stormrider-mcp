@@ -62,7 +62,7 @@ def test_agent_gets_plain_text_not_boxes():
 
 def test_numbers_in_neighbouring_lines_are_found(monkeypatch):
     a = reflex_agent.Agent.__new__(reflex_agent.Agent)
-    a._last_window, a.background = "x", False
+    a._last_window, a.background, a._task, a.history, a._read_numbers = "x", False, "", [], set()
     monkeypatch.setattr(reflex_agent.reflex_client, "read", lambda w: {"lines": [{"text": "14"}, {"text": "1.081"}, {"text": "315 €"}]})
     assert a._numbers_not_on_screen("Es sind 1081, also 315 €.") == []
     assert a._numbers_not_on_screen("Es sind 999.") == ["999"]

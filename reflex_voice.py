@@ -25,7 +25,7 @@ from pathlib import Path
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from reflex_safety import TALK_KEYS as KEYS
 
@@ -260,13 +260,46 @@ def is_cancel(text: str) -> bool:
     return bool(_CANCEL.match((text or "").strip()))
 
 
+class Speech:
+    """Says things one after the other in its own thread, so the agent goes on working while a part is read aloud."""
+
+    def __init__(self, say: Callable[[str], Any]) -> None:
+        self._say, self._queue = say, queue.Queue()
+        threading.Thread(target=self._work, name="stormrider-speech", daemon=True).start()
+
+    def say(self, text: str) -> None:
+        self._queue.put(text)
+
+    def drop(self) -> None:
+        """Forget what is not being said yet (the user said 'stop')."""
+        try:
+            while True:
+                self._queue.get_nowait()
+                self._queue.task_done()
+        except queue.Empty:
+            pass
+
+    def wait(self) -> None:
+        self._queue.join()
+
+    def _work(self) -> None:
+        while True:
+            text = self._queue.get()
+            try:
+                self._say(text)
+            except Exception as e:  # a failed sentence must not end the voice
+                print(f"[voice] could not speak: {e!r}", flush=True)
+            finally:
+                self._queue.task_done()
+
+
 class TaskRunner:
     """Runs voice commands one after another in a worker thread, so listening goes on while Stormrider works.
     A command while idle starts at once; while busy, a correction or further task goes to the running task (read
     before its next step) and a short 'stop' cancels it."""
 
-    def __init__(self, agent, on_result) -> None:
-        self.agent, self.on_result = agent, on_result
+    def __init__(self, agent, on_result, on_cancel: Optional[Callable[[], None]] = None) -> None:
+        self.agent, self.on_result, self.on_cancel = agent, on_result, on_cancel
         self._tasks: "queue.Queue[Optional[str]]" = queue.Queue()
         self._lock = threading.Lock()
         self.busy = False
@@ -285,6 +318,8 @@ class TaskRunner:
             if is_cancel(text):
                 self.agent.cancel()
                 self.agent.take_inputs()  # what was said before 'stop' is cancelled with it
+                if self.on_cancel:
+                    self.on_cancel()
                 print("[voice] cancelling the current task ...", flush=True)
                 return "cancel"
             self.agent.add_input(text)
@@ -393,16 +428,30 @@ def run(argv: Optional[List[str]] = None) -> int:
     def speak(res: Dict[str, Any]) -> None:
         if res.get("instant") and res.get("ok") and res["instant"] != "launch":
             return  # scrolled / pressed / typed: you see it happen, no need to hear it
-        text = spoken(res["text"])
-        if speaker.say(text) is False and fallback is not None:
+        speech.say(res["text"])
+        speech.wait()
+
+    def say_now(text: str) -> None:
+        text = spoken(text)
+        if text and speaker.say(text) is False and fallback is not None:
             fallback.say(text)  # local voice failed -> Windows voice
+
+    speech = Speech(say_now)
+
+    def on_event(kind: str, data: Dict[str, Any]) -> None:
+        reflex_agent.print_events(kind, data)
+        if kind == "say":
+            speech.say(data["text"])
+    agent.on_event = on_event
 
     def report(res: Dict[str, Any]) -> None:
         how = "instant" if res.get("instant") else f"{res['steps']} steps"
         print(f"[stormrider] {res['text']}   ({how}, {res.get('seconds')} s)", flush=True)
+        if not res["ok"] and res["text"].startswith("Stopped by the user"):
+            speech.drop()  # Esc Esc: nothing that was still waiting is read out
         speak(res)
 
-    runner = TaskRunner(agent, report)
+    runner = TaskRunner(agent, report, on_cancel=speech.drop)
 
     def talk_key(code: int) -> None:
         try:

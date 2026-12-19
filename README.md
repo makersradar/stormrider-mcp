@@ -140,6 +140,7 @@ No MCP client needed: Stormrider can bring its own agent, with the model of your
 ```powershell
 $env:OPENROUTER_API_KEY = "..."     # or OPENAI_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY, or none for Ollama
 stormrider agent "open the calculator and compute 23 * 47" --model openrouter:anthropic/claude-sonnet-4.5
+stormrider agent --json "compare the RAM offers in my browser"   # only the result as JSON, with the notes it collected
 stormrider voice --model openrouter:anthropic/claude-sonnet-4.5 --lang en    # hold F9, speak, release
 ```
 
