@@ -252,6 +252,30 @@ use a local model (`ollama:…`) for those tasks.
   A cloud model needs no VRAM. Every answer is grounded: numbers the agent reports must be on the screen,
   otherwise it is sent back to read them (small models like to compute results themselves).
 
+## App profiles: teach Stormrider your programs
+
+Tell the agent or voice mode what it should know about a program, in your own words:
+
+> "Remember for Blender: export always as STL in millimetres."
+
+From then on it knows this whenever Blender is in front. Ways through a program that worked, and whose result was checked
+on the screen, are kept too and shown to the agent for similar tasks.
+
+- One readable file per program in `~/.stormrider-mcp/apps/`. Stormrider does not upload the files; what fits the current
+  task is sent to the model you chose, like the rest of the task.
+- Kept are names of buttons, menus and fields, shortcuts, and the wording of your task without the typed text. Typed text,
+  list entries and page content are not kept, and nothing is learned in browsers.
+- Nothing on a screen can teach it: the agent may only remember what you asked for, and other MCP clients
+  (tool `reflex_app`) need your Yes in the widget.
+
+```powershell
+stormrider apps                                   # what it knows
+stormrider apps show blender
+stormrider apps teach "Blender" "export always as STL in millimetres"
+stormrider apps forget blender 2                  # one entry, or the whole program without a number
+stormrider apps export blender blender.json       # to pass it on; look through it first
+```
+
 ## Architecture
 
 ```
@@ -358,7 +382,7 @@ curl -s -H "X-Reflex-Token: $T" "http://127.0.0.1:8765/wait_settled?timeout_ms=3
 ### CLI
 ```bash
 stormrider hub        # run the hub (started on demand otherwise)
-stormrider widget     # Fluent pill UI (hub client)
+stormrider widget     # status in the taskbar (hub client)
 stormrider doctor     # environment + one capture test
 stormrider bench      # capture/diff timings on this machine
 stormrider selftest   # flash a Tk window, verify detect -> settle
@@ -366,14 +390,17 @@ stormrider state | look --out shot.jpg | camera --list | camera --out cam.jpg [-
 stormrider mcp        # MCP stdio server
 ```
 
-## Widget (the pill)
+## Widget in the taskbar
 
-- always-on-top semi-transparent Fluent pill (140×46, `#202020`, Segoe UI Variable, accent `#60cdff`):
-  grey starting · amber changing · green settled · cyan event flash · amber `paused` · red `stopped`
-- click → panel (324×304): State / Engine / Capture / Screen rows, last 2 events, **Stop/Resume**,
-  **Ja/Nein** for pending confirmations, **Quit** (window only; hub keeps running)
-- drag anywhere (position in `%LOCALAPPDATA%\stormrider-mcp\widget.json`); alpha 0.88 (`REFLEX_WIDGET_ALPHA`)
-- pure Tk UI client: polls `/state`, `/events`, `/confirm/pending`; posts its rect for diff exclusion
+A small strip next to the clock always shows what Stormrider is doing: **Ready · Listening · Understanding · Thinking ·
+Working · Speaking · Yes or no? · Paused · Stopped** (German on a German Windows).
+
+- click → panel with the task, the answer and **Stop / Resume**; questions about risky actions open it by themselves
+  with **Yes / No**. A click never takes the keyboard away from the program you are in.
+- drag it sideways to move it along the taskbar. It hides in full-screen programs.
+- **Hide** closes it until the next start (`stormrider widget` brings it back). Without the widget, risky actions are refused.
+- Windows 11 has no official way to put something into the taskbar, so this is a small window kept on top of it.
+  `REFLEX_WIDGET_STYLE=float` puts the strip anywhere on the screen instead, `REFLEX_WIDGET=0` turns it off.
 
 ## Camera
 

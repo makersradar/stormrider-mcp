@@ -438,8 +438,14 @@ def run(argv: Optional[List[str]] = None) -> int:
 
     def say_now(text: str) -> None:
         text = spoken(text)
-        if text and speaker.say(text) is False and fallback is not None:
-            fallback.say(text)  # local voice failed -> Windows voice
+        if not text:
+            return
+        reflex_client.show_status("speech", "speaking")
+        try:
+            if speaker.say(text) is False and fallback is not None:
+                fallback.say(text)  # local voice failed -> Windows voice
+        finally:
+            reflex_client.show_status("speech", "idle")
 
     speech = Speech(say_now)
 
@@ -477,11 +483,16 @@ def run(argv: Optional[List[str]] = None) -> int:
             while not key_down(vk):
                 time.sleep(0.03)
             print("[voice] listening ..." + (" (Stormrider keeps working)" if runner.busy else ""), flush=True)
-            audio = record_while_held(vk, device=mic)
-            if len(audio) < SAMPLE_RATE * 0.3:
-                continue
-            t0 = time.time()
-            text = stt(audio)  # transcribed while the agent keeps working
+            reflex_client.show_status("voice", "listening")
+            try:
+                audio = record_while_held(vk, device=mic)
+                if len(audio) < SAMPLE_RATE * 0.3:
+                    continue
+                t0 = time.time()
+                reflex_client.show_status("voice", "transcribing")
+                text = stt(audio)  # transcribed while the agent keeps working
+            finally:
+                reflex_client.show_status("voice", "idle")
             if not text:
                 print("[voice] (nothing understood)", flush=True)
                 continue

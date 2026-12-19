@@ -256,7 +256,7 @@ def main(argv=None) -> int:
     hb.add_argument("--port", type=int, default=None)
     hb.set_defaults(fn=cmd_hub)
 
-    wg = sub.add_parser("widget", help="always-on-top pill UI (hub client)")
+    wg = sub.add_parser("widget", help="status in the taskbar (hub client)")
     wg.add_argument("--port", type=int, default=None)
     wg.set_defaults(fn=cmd_widget)
 

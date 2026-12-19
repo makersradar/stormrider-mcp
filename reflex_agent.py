@@ -309,6 +309,7 @@ class Agent:
         self._proved = False             # something was read or checked after the last action
         self._told_apps: Dict[str, str] = {}  # profiles the model has seen in this task
         self._after_win_key, self._launch_hwnd = False, None
+        reflex_client.show_status("agent", "thinking", task=task)
         self._take_over()
         if self.instant is not None:
             inst = self.instant.match(task, reflex_instant.foreground_exe(), reflex_instant.pointer())
@@ -335,6 +336,7 @@ class Agent:
             added = self._read_inputs(msgs)
             if added:
                 task += " / " + added  # so the conversation history keeps it
+            reflex_client.show_status("agent", "thinking")
             try:
                 out = self.llm.chat(msgs, self.tools)
             except LLMError as e:
@@ -395,6 +397,7 @@ class Agent:
                             and str(args.get("window") or "foreground").strip().lower() in ("foreground", "")):
                         args = dict(args, window=str(self._work_hwnd))  # the user's window is in front, not ours
                     self.on_event("tool", {"name": name, "args": args})
+                    reflex_client.show_status("agent", "working")
                     refusal = self._typing_guard(name, args)
                     res = ({"content": [{"type": "text", "text": json.dumps(refusal, ensure_ascii=False)}], "isError": True}
                            if refusal else reflex_mcp.call_tool(name, args))
@@ -742,6 +745,7 @@ class Agent:
 
     def _finish(self, task: str, ok: bool, text: str, steps: int, t0: float,
                 instant: Optional[str] = None) -> Dict[str, Any]:
+        reflex_client.show_status("agent", "idle", answer=text)
         kept = [text]  # the next task starts with what this one found, also when it was not finished
         if self.said:
             kept.append("[Already told the user: " + " / ".join(self.said)[:MAX_NOTES_CHARS] + "]")

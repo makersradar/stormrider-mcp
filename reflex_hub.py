@@ -84,7 +84,10 @@ class Hub:
         self.talk_pid, self.talk_signal = 0, None
         self.confirms = {}
         self._confirm_seq = 0
-        self.widget_rect = None          # [x, y, w, h] physical px
+        self.widget_rects = []           # [[x, y, w, h], ...] physical px: strip and panel of the widget
+        self._status = {}                # who -> {"kind", "ts"}: what voice mode and the agent are doing
+        self._task = self._answer = ""   # for the widget only, never in /state (other agents read that)
+        self._acted = 0.0                # last action or look of any client
         self.excludes = []               # extra exclusion rects [x, y, w, h]
         self.started = time.time()
         self.server = None
@@ -277,6 +280,36 @@ class Hub:
             return [{"id": r["id"], "text": r["text"], "age_ms": round((now - r["created"]) * 1000.0)}
                     for r in self.confirms.values()]
 
+    # -- what Stormrider is doing, for the widget ------------------------------
+    STATUS_ORDER = ("listening", "transcribing", "working", "thinking", "speaking")
+
+    def set_status(self, who: str, kind: str, task=None, answer=None) -> None:
+        with self.lock:
+            if kind in self.STATUS_ORDER:
+                self._status[str(who)[:20]] = {"kind": kind, "ts": time.time()}
+            else:
+                self._status.pop(str(who)[:20], None)
+            if task is not None:
+                self._task, self._answer = str(task)[:400], ""
+            if answer is not None:
+                self._answer = str(answer)[:1000]
+
+    def status_kind(self) -> str:
+        """The most important thing going on. Entries of a process that died without a word expire."""
+        now = time.time()
+        with self.lock:
+            kinds = {s["kind"] for s in self._status.values() if now - s["ts"] < 120.0}
+            if now - self._acted < 2.5 and not kinds:  # other MCP clients do not report, their actions show it
+                kinds.add("working")
+        return next((k for k in self.STATUS_ORDER if k in kinds), "idle")
+
+    def status(self) -> dict:
+        """Everything the widget shows, in one request."""
+        st, pending, kind = self.snapshot(), self.pending_confirms(), self.status_kind()
+        with self.lock:
+            return {"ok": True, "mode": self.mode, "kind": kind, "task": self._task, "answer": self._answer,
+                    "pending": pending, "error": st.get("error"), "events": list(self.events)[-2:]}
+
     # -- state -------------------------------------------------------------
 
     def snapshot(self) -> dict:
@@ -294,7 +327,7 @@ class Hub:
                 "pid": os.getpid(),
                 "uptime_s": round(time.time() - self.started, 1),
                 "pending_confirms": len(self.confirms),
-                "widget_rect": self.widget_rect,
+                "widget_rects": self.widget_rects,
                 "input_monitor": bool(self.monitor is not None and getattr(self.monitor, "installed", False)),
                 "last_user_input_age_ms": round((time.time() - self.last_user_input) * 1000.0) if self.last_user_input else None,
             }
@@ -708,8 +741,7 @@ class Hub:
         """Mask widget rect + taskbar clock + user exclude.json list out of the diff."""
         rects = []
         with self.lock:
-            if self.widget_rect:
-                rects.append(self.widget_rect)
+            rects.extend(self.widget_rects)
             rects.extend(self.excludes)
         try:
             import ctypes
@@ -970,6 +1002,8 @@ def make_handler(hub: Hub):
             if p == "/events":
                 with hub.lock:
                     return self._json({"events": list(hub.events)})
+            if p == "/status":
+                return self._json(hub.status())
             if p == "/confirm/pending":
                 return self._json({"pending": hub.pending_confirms()})
             if p == "/vision":
@@ -997,6 +1031,11 @@ def make_handler(hub: Hub):
                 return self._json(hub.control(str(body.get("action") or ""),
                                               source=str(body.get("source") or "agent"),
                                               wait_ms=int(body.get("wait_ms") or 0)))
+            if u.path == "/status":
+                hub.set_status(str(body.get("who") or "?"), str(body.get("kind") or "idle"), body.get("task"), body.get("answer"))
+                return self._json({"ok": True})
+            if u.path in ("/act", "/find", "/read", "/describe", "/check"):
+                hub._acted = time.time()
             if u.path == "/app":
                 return self._json(hub.app(str(body.get("action") or "get"), str(body.get("app") or ""),
                                           str(body.get("task") or ""), str(body.get("text") or "")))
@@ -1026,10 +1065,10 @@ def make_handler(hub: Hub):
                     return self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
             if u.path == "/widget_rect":
                 try:
-                    hub.widget_rect = [int(body.get("x", 0)), int(body.get("y", 0)),
-                                       int(body.get("w", 0)), int(body.get("h", 0))]
+                    rects = body["rects"] if "rects" in body else [[body.get(k, 0) for k in "xywh"]]
+                    hub.widget_rects = [[int(v) for v in r][:4] for r in rects[:4] if len(r) >= 4]
                 except Exception:
-                    hub.widget_rect = None
+                    hub.widget_rects = []
                 try:
                     hub.refresh_excludes()
                 except Exception:

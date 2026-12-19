@@ -16,6 +16,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -282,6 +283,49 @@ def control(action: str, port: Optional[int] = None, source: str = "agent", wait
 def set_talk_key(vk: int, exclusive: bool = False, port: Optional[int] = None) -> Dict[str, Any]:
     """Voice mode: holding this key is talking to the agent, so it does not pause it. 0 = none."""
     return _json("POST", "/talk_key", body={"vk": int(vk), "pid": os.getpid() if exclusive else 0}, port=ensure_hub(port), timeout=3.0)
+
+
+# ---- what Stormrider is doing right now, for the status in the taskbar
+_STATUS: Dict[str, Dict[str, Any]] = {}
+_STATUS_LOCK, _STATUS_NEW, _STATUS_SENT = threading.Lock(), threading.Event(), threading.Event()
+_STATUS_THREAD: List[threading.Thread] = []
+
+
+def _send_status(body: Dict[str, Any]) -> None:
+    try:
+        _json("POST", "/status", body=body, timeout=1.0)
+    except Exception:  # no hub, or an older one: the status is only for show
+        pass
+
+
+def _status_work() -> None:
+    while True:
+        _STATUS_NEW.wait()
+        with _STATUS_LOCK:
+            _STATUS_NEW.clear()
+            todo = list(_STATUS.values())
+            _STATUS.clear()
+        for body in todo:
+            _send_status(body)
+        with _STATUS_LOCK:
+            if not _STATUS:
+                _STATUS_SENT.set()
+
+
+def show_status(who: str, kind: str, task: Optional[str] = None, answer: Optional[str] = None) -> None:
+    """kind: idle, listening, transcribing, thinking, working, speaking. Sent by a thread of its own; only the last one
+    waits a moment, so that a program that ends right after it does not leave "thinking" behind."""
+    body = {"who": who, "kind": kind, **({"task": task} if task is not None else {}),
+            **({"answer": answer} if answer is not None else {})}
+    with _STATUS_LOCK:
+        _STATUS[who] = {**_STATUS.get(who, {}), **body}
+        _STATUS_SENT.clear()
+        _STATUS_NEW.set()
+        if not _STATUS_THREAD:
+            _STATUS_THREAD.append(threading.Thread(target=_status_work, daemon=True, name="status"))
+            _STATUS_THREAD[0].start()
+    if kind == "idle":
+        _STATUS_SENT.wait(0.3)
 
 
 def shutdown(port: Optional[int] = None) -> Dict[str, Any]:

@@ -11,6 +11,11 @@
     and long numbers. Not kept: typed text, list entries, page content. Nothing is learned in browsers.
   - Only you can teach it: the agent may remember something only if you asked for it, other MCP clients need your Yes.
   - `stormrider apps` lists, shows, teaches, forgets, exports and imports profiles. New MCP tool `reflex_app`.
+- **The widget moved into the taskbar**, next to the clock, and always shows what Stormrider is doing: ready, listening,
+  understanding, thinking, working, speaking, paused, stopped. A click opens a panel with the task, the answer and
+  Stop / Resume. Questions about risky actions are shown in full. It speaks German on a German Windows, is sharp on scaled
+  screens, hides in full-screen programs and no longer takes the keyboard focus when clicked.
+  `REFLEX_WIDGET_STYLE=float` brings the floating strip back.
 - Agent: typing into an element found with `reflex_tree` is no longer refused when another window is in front.
 
 ## 0.7.0 — 2026-12-19
