@@ -35,6 +35,10 @@ DOUBLE_ESC_WINDOW_S = 0.5
 # keys `stormrider voice --key` offers for push-to-talk (name -> virtual key)
 TALK_KEYS = {**{f"f{i}": 0x6F + i for i in range(1, 13)}, "rctrl": 0xA3, "ralt": 0xA5, "capslock": 0x14,
              "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D, "num0": 0x60, "middle": 0x04, "mouse4": 0x05, "mouse5": 0x06}
+DEFAULT_TALK_KEY = "rctrl"  # bottom row, easy to hold, does nothing on its own in almost every program
+TALK_LABELS = {"rctrl": "right Ctrl", "ralt": "right Alt", "capslock": "Caps Lock", "scrolllock": "Scroll Lock",
+               "pause": "Pause", "insert": "Insert", "num0": "numpad 0", "middle": "the middle mouse button",
+               "mouse4": "mouse button 4", "mouse5": "mouse button 5"}
 TALK_SHARED = {0xA5}  # still reaches other programs: right Alt is AltGr (@, {, } on many keyboards)
 TALK_EVENT = "Local\\stormrider-mcp-talk"  # set while the push-to-talk key is held (voice mode reads it)
 _MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt, Win

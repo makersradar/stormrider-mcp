@@ -1,9 +1,9 @@
 """Talk to your PC: push-to-talk -> local speech-to-text -> Stormrider agent -> spoken answer.
 
     stormrider voice --model openrouter:anthropic/claude-sonnet-4.5
-    stormrider voice --model ollama:qwen3-vl:4b-instruct --key f9 --lang de
+    stormrider voice --model ollama:qwen3-vl:4b-instruct --key rctrl --lang de
 
-Hold the push-to-talk key (default F9) while you speak, release to send. Speech recognition runs locally
+Hold the push-to-talk key (default: right Ctrl) while you speak, release to send. Speech recognition runs locally
 (faster-whisper, GPU if available, else CPU); the answer is spoken with a local voice (Qwen3-TTS or ZONOS3, see
 `stormrider setup --tts`) or the Windows voice. Audio never
 leaves the PC; only the transcribed text goes to the model you chose. Esc Esc stops the agent as usual,
@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from reflex_safety import TALK_KEYS as KEYS
+from reflex_safety import DEFAULT_TALK_KEY, TALK_KEYS as KEYS, TALK_LABELS
 
 SAMPLE_RATE = 16000
 
@@ -361,7 +361,7 @@ def run(argv: Optional[List[str]] = None) -> int:
     import argparse
     p = argparse.ArgumentParser(prog="stormrider voice", description="talk to your PC (push-to-talk)")
     p.add_argument("--model", "-m", default=None, help="provider:model for the agent (see `stormrider agent -h`)")
-    p.add_argument("--key", default="f9", help=f"push-to-talk key: {', '.join(KEYS)} (default f9; middle, mouse4, mouse5 = "
+    p.add_argument("--key", default=DEFAULT_TALK_KEY, help=f"push-to-talk key: {', '.join(KEYS)} (default rctrl = right Ctrl; middle, mouse4, mouse5 = "
                                               "mouse buttons). Other programs do not get it while voice mode runs, except ralt")
     p.add_argument("--lang", default=None, help="speech language, e.g. de or en (default: auto-detect)")
     p.add_argument("--whisper", default="auto", help="whisper model: auto (large-v3-turbo on an NVIDIA GPU, small on CPU), "
@@ -428,7 +428,7 @@ def run(argv: Optional[List[str]] = None) -> int:
     speaker, tts_name = make_speaker(a.tts, a.lang, a.voice, enabled=not a.no_speak)
     local_voice = hasattr(speaker, "close")  # Qwen3-TTS or ZONOS3: a separate process that can fail
     fallback = Speaker(a.lang, enabled=not a.no_speak) if local_voice else None
-    print(f"[voice] ready: hold {a.key.upper()} and speak, release to send. Model {agent.llm.name}, "
+    print(f"[voice] ready: hold {TALK_LABELS.get(a.key.lower(), a.key.upper())} and speak, release to send. Model {agent.llm.name}, "
           f"speech: {stt.name} on {stt.device}, mic: {mic_name}, voice: {tts_name}. Esc Esc stops an action, Ctrl+C quits.", flush=True)
     def speak(res: Dict[str, Any]) -> None:
         if res.get("instant") and res.get("ok") and res["instant"] != "launch":

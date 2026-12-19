@@ -196,3 +196,11 @@ def test_numpad_zero_works_with_and_without_num_lock(monkeypatch):
     assert h.mode == "running"
     assert press(0x2D, 0x52, 1, True) == 0 and not h.talk_signal.held  # the real Insert key
     assert press(0x30, 0x0B, 0, True) == 0 and not h.talk_signal.held  # the 0 in the number row
+
+
+@win
+def test_default_key_is_right_ctrl_and_left_ctrl_stays_free(monkeypatch):
+    vk = reflex_safety.TALK_KEYS[reflex_safety.DEFAULT_TALK_KEY]
+    h, m = _talking_hub(vk, monkeypatch, modifiers=(0x11,))  # Windows may already report Ctrl as held
+    assert vk == 0xA3 and _key(m, vk) == 1 and h.talk_signal.held and _key(m, vk, down=False) == 1
+    assert _key(m, 0xA2) == 0 and not h.talk_signal.held

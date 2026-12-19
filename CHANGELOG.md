@@ -1,9 +1,10 @@
 # Changelog
 
 ## Unreleased
-- Voice: the push-to-talk key belongs to Stormrider while voice mode runs. F9 no longer opens the reader view in Firefox;
-  with Ctrl/Alt/Shift it still works as a shortcut. New keys: `--key num0` (numpad 0) and the mouse buttons `mouse4`,
-  `mouse5`, `middle`.
+- **Changed:** the push-to-talk key is now right Ctrl (bottom row, easier to hold) instead of F9. `--key f9` brings the old
+  one back, e.g. on laptops without a right Ctrl key. New choices: `num0` and the mouse buttons `mouse4`, `mouse5`, `middle`.
+- Voice: the push-to-talk key belongs to Stormrider while voice mode runs, other programs do not get it (F9 opened the
+  reader view in Firefox). Right Ctrl shortcuts therefore need the left Ctrl key meanwhile.
 - **Tasks with several parts** ("read me my mail, then search for RAM"): fixed a loop. The check that numbers in an answer
   come from the screen only looked at the current screen, so the agent was sent back for what it had read two pages
   earlier. Everything read during the conversation counts now, and an unconfirmed answer is given with a hint instead
