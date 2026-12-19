@@ -337,8 +337,8 @@ def shutdown(port: Optional[int] = None) -> Dict[str, Any]:
     return _json("POST", "/shutdown", body={}, port=port or DEFAULT_PORT, timeout=2.0)
 
 
-def app(action: str, name: str = "", task: str = "", text: str = "", port: Optional[int] = None) -> Dict[str, Any]:
-    return _json("POST", "/app", body={"action": action, "app": name, "task": task, "text": text},
+def app(action: str, name: str = "", task: str = "", text: str = "", port: Optional[int] = None, **more: Any) -> Dict[str, Any]:
+    return _json("POST", "/app", body={"action": action, "app": name, "task": task, "text": text, **more},
                  port=ensure_hub(port), timeout=45.0)
 
 

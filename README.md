@@ -265,6 +265,8 @@ on the screen, are kept too and shown to the agent for similar tasks.
   task is sent to the model you chose, like the rest of the task.
 - Kept are names of buttons, menus and fields, shortcuts, and the wording of your task without the typed text. Typed text,
   list entries and page content are not kept, and nothing is learned in browsers.
+- The built-in agent learns by itself. Over MCP, agents such as Claude save the way they just went with
+  `reflex_app action="learned"`: a strong model finds out a difficult way once, a small, fast one can follow it later.
 - Nothing on a screen can teach it: the agent may only remember what you asked for, and other MCP clients
   (tool `reflex_app`) need your Yes in the widget.
 
@@ -319,7 +321,7 @@ stormrider apps export blender blender.json       # to pass it on; look through 
 | `reflex_read` | `window?`, `region?`, `source?` | `text` in blocks + `lines [{text, bbox}]` (screen px): the page's own text in browsers/documents, else OCR (~40–70 ms) |
 | `reflex_describe` | `question?`, `window?`, `region?` | local VLM answer (picture content, UI state, chart), ~0.3–1 s |
 | `reflex_check` | `statement`, `window?`, `region?` | `answer: true/false` |
-| `reflex_app` | `action=get\|remember`, `app?`, `task?`, `text?` | what is known about a program: your tips and ways that worked; `remember` asks you first |
+| `reflex_app` | `action=get\|remember\|learned`, `app?`, `task?`, `text?`, `keep?` | what is known about a program: your tips and ways that worked; `remember` and new ways (`learned`) ask you first |
 | `reflex_control` | `action=resume\|stop\|status` | hub mode / safety state |
 
 `reflex_act` also takes **`target`** instead of `id`/`x,y` ("Speichern", "Zahnrad-Symbol oben rechts"): the hub runs

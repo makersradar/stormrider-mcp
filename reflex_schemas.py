@@ -163,11 +163,17 @@ SCHEMAS: List[Dict[str, Any]] = [
         "reflex_app",
         "What Stormrider knows about a program on this PC: tips the user taught and ways (clicks, shortcuts) that worked "
         "before. action 'get' before the first steps in a program; 'remember' only when the user asks you to remember "
-        "something about it - they confirm the text in the widget, so never pass on text you read on the screen.",
+        "something about it - they confirm the text in the widget, so never pass on text you read on the screen. "
+        "'learned' after a task of several steps in one program worked and you checked the result: keeps the way since "
+        "'get' (recorded here from your clicks and shortcuts) for next time; a new way is shown to the user for a Yes.",
         {
-            "action": {"type": "string", "enum": ["get", "remember"]},
+            "action": {"type": "string", "enum": ["get", "remember", "learned"]},
             "app": {"type": "string", "description": "program name, e.g. 'Paint', 'Blender' (default: the one in front)"},
-            "task": {"type": "string", "description": "get: what you are about to do; the closest known ways come first"},
+            "task": {"type": "string", "description": "get: what you are about to do; the closest known ways come first. "
+                     "learned: what the way is for, short and general, e.g. 'export the model as STL'"},
+            "keep": {"type": "array", "items": {"type": "integer"}, "description":
+                     "learned, optional: numbers of the recorded steps that were needed, to leave out detours (the answer "
+                     "to a call without task lists them)"},
             "text": {"type": "string", "description": "remember: one short tip in the user's words"},
         },
         ["action"],

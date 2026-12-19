@@ -112,18 +112,10 @@ def _listed_numbers(elements: str) -> set:
     return _numbers("\n".join(re.sub(r"^e\d+ ", "", row) for row in elements.split("\n")[1:]))
 
 
-# elements whose names belong to the program, not to the user's content (no list entries, tabs or links)
-_PROGRAM_ROLES = {"Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit", "Slider", "Spinner", "Menu",
-                  "MenuBar"}
-
+_redactor = reflex_apps.redactor
 
 # an answer that says something did not work: not a way to learn from, even if the model ended normally
 _DID_NOT = re.compile(r"\b(nicht|kein\w*|konnte|leider|fehlgeschlagen|abgebrochen|not|unable|failed|cannot|\w+n['\u2019]t)\b", re.I)
-
-
-def _program_name(name: str) -> bool:
-    """False for names that look like content: files, addresses, longer numbers, whole sentences."""
-    return bool(name) and len(name) <= 40 and not re.search(r"@|\\|/|\.\w{2,5}\b|\d{4,}", name)
 
 
 def _is_german(text: str) -> bool:
@@ -235,7 +227,7 @@ class Agent:
         self.allowed = {t["name"] for t in self.tools}
         self.notes: List[str] = []       # the scratchpad of the running task
         self.said: List[str] = []        # what it already told the user in the running task
-        self._labels: Dict[str, tuple] = {}  # element id -> (role, name), for the app profiles
+        self._rec = reflex_apps.Recorder()  # the way through a task, for the app profiles
         self._read_numbers: set = set()  # numbers read from the screen in this conversation
         self.history: List[Dict[str, Any]] = []  # keeps context across turns (voice conversation)
         self._opened: set = set()        # hwnds of windows this agent opened (typing allowed there, across turns)
@@ -309,11 +301,7 @@ class Agent:
         self._touched: List[str] = []   # windows this run has worked with (typing is only allowed there)
         self._task = task
         self.notes, self.said = [], []
-        if len(self._labels) > 5000:
-            self._labels.clear()
-        self._way, self._avoid, self._apps = [], [], []  # what this task did, for the app profile
-        self._typed: List[str] = []      # typed in this task: taken out of its wording before it is kept
-        self._proved = False             # something was read or checked after the last action
+        self._rec.start()
         self._told_apps: Dict[str, str] = {}  # profiles the model has seen in this task
         self._after_win_key, self._launch_hwnd = False, None
         reflex_client.show_status("agent", "thinking", task=task)
@@ -420,7 +408,9 @@ class Agent:
                                                                for st in args.get("steps") or [] if isinstance(st, dict))
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
-                    self._track(name, args, res)
+                    self._rec.track(name, args, res, self._app_now)
+                    if name == "reflex_tree" and not res.get("isError"):
+                        self._trust_ids(res)
                 text = _result_text(res, name)
                 if not res.get("isError"):
                     self._read_numbers |= self._numbers_read(name, res, text)
@@ -549,7 +539,7 @@ class Agent:
             return ""
         self._last_elements = text
         self._element_ids.update(re.findall(r"^(e\d+) ", text, re.M))
-        self._labels.update({n["id"]: (n.get("role") or "", (n.get("name") or "").strip()) for n in r.get("nodes") or []})
+        self._rec.see(r.get("nodes"))
         return text
 
     # ---------------------------------------------------------------- app profiles (reflex_apps)
@@ -591,70 +581,13 @@ class Agent:
             body = {"ok": False, "error": str(exc)}
         return {"content": [{"type": "text", "text": json.dumps(body, ensure_ascii=False)}], "isError": not body["ok"]}
 
-    def _step_names(self, step: Dict[str, Any]) -> Optional[str]:
-        """One action in words for the app profile. Only names that belong to the program; never typed text."""
-        kind = step.get("action") or next((k for k in ("click", "double_click", "right_click", "type", "hotkey", "scroll")
-                                           if k in step), "click" if step.get("id") or step.get("target") else "")
-        red = _redactor()
-
-        def what(ref: Any) -> str:
-            ref = str(ref or "").strip().lstrip("#")
-            role, label = self._labels.get(ref, ("", ""))
-            if not label:  # named by its text: take the element with that name
-                role, label = next(((r, n) for r, n in self._labels.values() if n and n.lower() == ref.lower()
-                                    and r in _PROGRAM_ROLES), ("", ""))
-            return f" {role} '{red(label)}'" if role in _PROGRAM_ROLES and _program_name(label) else " (content)"
-        if kind in ("click", "double_click", "right_click"):
-            return kind.replace("_", " ") + what(step.get("id") or step.get("target") or step.get(kind))
-        if kind == "type":
-            into = what(step["id"]) if step.get("id") else ""
-            return "type <text>" + (f" into{into}" if into and "(content)" not in into else "") + \
-                (" + Enter" if str(step.get("text") or step.get("type") or "").endswith("\n") else "")
-        if kind == "hotkey":
-            return f"press {str(step.get('keys') or step.get('hotkey') or '')[:30]}"
-        if kind == "launch":
-            return f"launch '{str(step.get('app') or '')[:40]}'"
-        if kind in ("path", "drag"):
-            return "draw" if kind == "path" else "drag"
-        return None  # scrolling, waiting, focusing, reading: not part of the way
-
-    def _track(self, name: str, args: Dict[str, Any], res: Dict[str, Any]) -> None:
-        """Collect the way through this task. Must never disturb the task itself."""
+    def _trust_ids(self, res: Dict[str, Any]) -> None:
+        """Ids of a window of this task are as good as the agent's own element list: typing goes into the element."""
         try:
-            if name in ("reflex_read", "reflex_check") and not res.get("isError"):
-                data = json.loads(res["content"][0]["text"])
-                self._proved = name == "reflex_read" or data.get("answer") is True
-                return
-            if name == "reflex_tree" and not res.get("isError"):
-                data = json.loads(res["content"][0]["text"])
-                win = data.get("window") or {}
-                allowed = self._window_allowed(str(win.get("title") or ""), int(win.get("hwnd") or 0))
-                for n in data.get("nodes") or []:
-                    self._labels[n["id"]] = (n.get("role") or "", (n.get("name") or "").strip())
-                    if allowed:  # as good as the agent's own element list: typing goes into this element, not the front window
-                        self._element_ids.add(n["id"])
-            if name not in ("reflex_act", "reflex_do"):
-                return
             data = json.loads(res["content"][0]["text"])
-            steps = [args] if name == "reflex_act" else [s for s in args.get("steps") or [] if isinstance(s, dict)]
-            states = [data] if name == "reflex_act" else (data.get("steps") or [])
-            for step, st in zip(steps, states):
-                text = self._step_names(step)
-                typed = str(step.get("text") or step.get("type") or "").strip()
-                if len(typed) >= 2:
-                    self._typed.append(typed)
-                if st.get("ok"):
-                    if "check" in step or "read" in step:
-                        self._proved = True
-                    elif text:
-                        self._proved = False
-                        self._way.append(text)
-                elif text and "(content)" not in text and st.get("blocked") not in ("paused_by_user", "stopped", "stale_target",
-                                                                                    "needs_confirmation"):
-                    self._avoid.append(text)
-            app = self._app_now()
-            if app[0] and app not in self._apps:
-                self._apps.append(app)
+            win = data.get("window") or {}
+            if self._window_allowed(str(win.get("title") or ""), int(win.get("hwnd") or 0)):
+                self._element_ids.update(n["id"] for n in data.get("nodes") or [])
         except Exception:
             pass
 
@@ -663,17 +596,15 @@ class Agent:
         try:
             if ok and _DID_NOT.search(" ".join(self.said + [answer])):
                 return
-            for typed in sorted(self._typed, key=len, reverse=True):
-                task = re.sub(re.escape(typed), "\u2026", task, flags=re.I)
-            way, apps = self._way, self._apps
-            if ok and self._proved and len(apps) == 1 and sum("(content)" in s for s in way) <= 1:
-                avoid = [a for a in dict.fromkeys(self._avoid) if a not in way]
-                if reflex_apps.learn(apps[0][0], apps[0][1], _redactor()(task), way, avoid):
-                    self.on_event("learned", {"app": apps[0][1], "steps": len(way)})
-            elif not ok and way:
+            rec, task = self._rec, self._rec.wording(task)
+            if ok and not rec.problem():
+                key, name = rec.apps[0]
+                if reflex_apps.learn(key, name, task, rec.way, rec.dead_ends()):
+                    self.on_event("learned", {"app": name, "steps": len(rec.way)})
+            elif not ok and rec.way:
                 for key, known in self._told_apps.items():
                     if "Worked " in known:
-                        reflex_apps.did_not_work(key, _redactor()(task))
+                        reflex_apps.did_not_work(key, task)
         except Exception:
             pass
 
@@ -794,24 +725,6 @@ class Agent:
 _ROLE_RANK = {"ListItem": 0, "DataItem": 0, "Edit": 0, "Document": 0, "ComboBox": 1, "CheckBox": 1,
               "RadioButton": 1, "TabItem": 1, "Hyperlink": 1, "Slider": 1, "Spinner": 1, "MenuItem": 2, "Button": 2,
               "SplitButton": 2, "Text": 3, "TreeItem": 4, "Menu": 4, "MenuBar": 4}
-
-
-def _redactor():
-    """Replace the Windows user name and profile path with <user> (they show up in paths, titles, account names)."""
-    pats = []
-    home = os.path.expanduser("~")
-    user = os.environ.get("USERNAME") or os.path.basename(home)
-    for v in {home, home.replace("\\", "/")}:
-        if v and len(v) > 3:
-            pats.append(re.compile(re.escape(v), re.I))
-    if user and len(user) >= 3:
-        pats.append(re.compile(r"(?<![\w])" + re.escape(user) + r"(?![\w])", re.I))
-
-    def red(text: str) -> str:
-        for p in pats:
-            text = p.sub("<user>", text)
-        return text
-    return red
 
 
 def format_elements(tree: Dict[str, Any], title: str = "") -> str:

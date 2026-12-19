@@ -252,11 +252,38 @@ class Hub:
             text = reflex_apps._clean(text)
             if not text:
                 return {"ok": False, "error": "text is empty"}
-            if not self.request_confirmation(f"Remember for {shown}? {text}", timeout_s=30.0, background=True):
+            from reflex_widget import is_german
+            ask = f"Für {shown} merken: {text}" if is_german() else f"Remember for {shown}: {text}"
+            if not self.request_confirmation(ask, timeout_s=30.0, background=True):
                 return {"ok": False, "blocked": "needs_confirmation", "error": "the user did not confirm it; do not retry"}
             reflex_apps.remember(key, shown, text)
             return {"ok": True, "app": shown, "remembered": text}
         except (OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def learn_way(self, body: dict) -> dict:
+        """A way an MCP client went (recorded by the MCP server). The client chose the wording, maybe after reading
+        a page, so a new way needs the user's Yes. Asked in the background: the client does not wait for it."""
+        import reflex_apps
+        from reflex_widget import is_german
+        try:
+            key, name, task = (str(body.get(k) or "") for k in ("key", "app", "task"))
+            steps, avoid = ([str(s) for s in body.get(k) or []] for k in ("steps", "avoid"))
+            if reflex_apps.knows(key, task, steps):
+                reflex_apps.learn(key, name, task, steps, avoid)
+                return {"ok": True, "app": name, "learned": True, "note": "known way, it worked once more"}
+            if self.action_gate(True) is not None:
+                return self.action_gate(True)
+            way = " > ".join(steps)
+            ask = (f"Diesen Weg für {name} merken? \u201e{task}\u201c: {way}" if is_german()
+                   else f"Remember this way for {name}? \"{task}\": {way}")
+
+            def wait():
+                if self.request_confirmation(ask, timeout_s=60.0, background=True):
+                    reflex_apps.learn(key, name, task, steps, avoid)
+            threading.Thread(target=wait, daemon=True, name="learn").start()
+            return {"ok": True, "app": name, "asked": "the user decides in the widget whether to keep it; nothing more to do"}
+        except (OSError, ValueError, TypeError) as exc:
             return {"ok": False, "error": str(exc)}
 
     def answer_confirm(self, cid: str, allow: bool) -> bool:
@@ -493,6 +520,8 @@ class Hub:
         win_after = reflex_act.foreground_title()
         if found is not None:
             res["found"] = {k: found.get(k) for k in ("bbox", "point", "conf", "source", "total_ms")}
+            res["found"].update({k: v for k, v in (found.get("detail") or {}).items()
+                                 if k in ("role", "name") and found.get("source") == "uia"})
         res["acted_ms"] = acted_ms
         res["settled"] = {"result": settled.get("result"), "waited_ms": settled.get("waited_ms"),
                           "ui_state": settled.get("ui_state")}
@@ -1037,6 +1066,8 @@ def make_handler(hub: Hub):
             if u.path in ("/act", "/find", "/read", "/describe", "/check"):
                 hub._acted = time.time()
             if u.path == "/app":
+                if body.get("action") == "learn":
+                    return self._json(hub.learn_way(body))
                 return self._json(hub.app(str(body.get("action") or "get"), str(body.get("app") or ""),
                                           str(body.get("task") or ""), str(body.get("text") or "")))
             if u.path == "/talk_key":

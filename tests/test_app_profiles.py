@@ -81,7 +81,7 @@ def agent(monkeypatch):
     monkeypatch.setattr(ra.Agent, "_typing_guard", lambda *a: None)
     monkeypatch.setattr(ra.Agent, "_app_now", lambda s: ("mspaint", "Paint"))
     a = ra.Agent("ollama:x", 12, instant=False, elements=False)
-    a._labels = {"e1": ("Button", "Pinsel"), "e2": ("ListItem", "Gehalt Müller.xlsx"), "e3": ("Edit", "Dateiname")}
+    a._rec.labels = {"e1": ("Button", "Pinsel"), "e2": ("ListItem", "Gehalt Müller.xlsx"), "e3": ("Edit", "Dateiname")}
     return a
 
 
@@ -145,4 +145,81 @@ def test_a_tip_lands_where_the_open_program_is(monkeypatch):
 
 
 def test_click_without_action_counts(agent):
-    assert agent._step_names({"id": "e1"}) == "click Button 'Pinsel'"
+    assert agent._rec.step_name({"id": "e1"}) == "click Button 'Pinsel'"
+
+
+# ---------------------------------------------------------------- learning over MCP
+@pytest.fixture
+def mcp(monkeypatch):
+    import reflex_hub
+    import reflex_mcp
+    h = reflex_hub.Hub.__new__(reflex_hub.Hub)
+    h.asked, h.yes = [], True
+    h.request_confirmation = lambda text, **k: h.asked.append(text) or h.yes
+    h.action_gate = lambda background=False: None
+    monkeypatch.setattr(reflex_hub.threading, "Thread", lambda target, **k: type("T", (), {"start": lambda s: target()})())
+
+    def client_app(action, name="", task="", text="", **more):
+        return h.learn_way({"app": name, "task": task, **more}) if action == "learn" else {"ok": True}
+
+    def tool(name, args):
+        if name == "reflex_tree":
+            return {"content": [{"type": "text", "text": json.dumps({"nodes": [{"id": "e1", "role": "Button", "name": "Export"},
+                    {"id": "e2", "role": "Edit", "name": "Dateiname"}, {"id": "e3", "role": "ListItem", "name": "Gehalt.xlsx"}]})}]}
+        return {"content": [{"type": "text", "text": json.dumps({"ok": True, "answer": True})}]}
+    monkeypatch.setattr(reflex_mcp.reflex_client, "app", client_app)
+    monkeypatch.setattr(reflex_mcp, "call_tool", tool)
+    monkeypatch.setattr(reflex_mcp, "_program_at", lambda w: ("blender", "Blender"))
+    reflex_mcp._WAY.labels.clear()
+
+    def use(name, **args):
+        r = reflex_mcp.handle_message({"id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        return json.loads(r["result"]["content"][0]["text"])
+    use.hub = h
+    return use
+
+
+def _go(use, checked=True):
+    use("reflex_app", action="get", app="Blender")
+    use("reflex_tree")
+    use("reflex_act", action="click", id="e1")
+    use("reflex_act", action="type", id="e2", text="Zahnrad")
+    if checked:
+        use("reflex_check", statement="exported")
+
+
+def test_mcp_way_needs_a_yes_once(mcp):
+    _go(mcp)
+    assert mcp("reflex_app", action="learned", task="exportiere Zahnrad als STL")["asked"]
+    w = apps.load("blender")["ways"]
+    assert w[0]["steps"] == ["click Button 'Export'", "type <text> into Edit 'Dateiname'"] and "Zahnrad" not in w[0]["task"]
+    _go(mcp)
+    assert mcp("reflex_app", action="learned", task="exportiere Zahnrad als STL")["learned"]
+    assert len(mcp.hub.asked) == 1 and apps.load("blender")["ways"][0]["ok"] == 2
+
+
+def test_mcp_way_without_yes_or_check_is_not_kept(mcp):
+    mcp.hub.yes = False
+    _go(mcp)
+    mcp("reflex_app", action="learned", task="export")
+    _go(mcp, checked=False)
+    r = mcp("reflex_app", action="learned", task="export")
+    assert not r["ok"] and "check" in r["error"] and apps.all_profiles() == []
+
+
+def test_mcp_detours_can_be_left_out(mcp):
+    _go(mcp)
+    mcp("reflex_act", action="click", id="e3")
+    mcp("reflex_act", action="click", x=5, y=5)
+    mcp("reflex_read")
+    r = mcp("reflex_app", action="learned", task="export")
+    assert not r["ok"] and len(r["steps"]) == 4
+    assert mcp("reflex_app", action="learned", task="export", keep=[1, 2])["ok"]
+    assert len(apps.load("blender")["ways"][0]["steps"]) == 2
+
+
+def test_clicks_by_label_are_named_by_the_element_found():
+    r = apps.Recorder()
+    res = {"content": [{"type": "text", "text": json.dumps({"ok": True, "found": {"role": "Button", "name": "Speichern"}})}]}
+    r.track("reflex_act", {"action": "click", "target": "der Speichern-Knopf"}, res, lambda: ("x", "X"))
+    assert r.way == ["click Button 'Speichern'"]

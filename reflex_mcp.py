@@ -16,12 +16,14 @@ import json
 import os
 import re
 import sys
+import time
 import tempfile
 import traceback
 from pathlib import Path
 from typing import Any, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reflex_apps  # noqa: E402
 import reflex_client  # noqa: E402
 import reflex_camera  # noqa: E402
 import reflex_schemas  # noqa: E402
@@ -40,7 +42,8 @@ INSTRUCTIONS = (
     "path), send them as ONE reflex_do plan instead of one reflex_act each - much faster. Always pass "
     "window='<title>' with type/hotkey: keys go to the foreground window, the hub then focuses the right one or "
     "refuses. Use reflex_wait_settled / reflex_wait_change instead of sleeping. Before working in a program, "
-    "reflex_app action='get' tells what the user taught about it and which ways worked before.\n"
+    "reflex_app action='get' tells what the user taught about it and which ways worked before; when a task of several "
+    "steps worked there, keep the way with action='learned'.\n"
     "Safety: the user can take over at any time by moving the mouse (mode paused_by_user -> reflex_control "
     "resume with wait_ms, once) or stop you with Esc Esc (mode stopped -> stop working and tell the user; you "
     "cannot resume it). Risky clicks (send, delete, buy, pay) ask the user for confirmation; a 'No' or timeout "
@@ -55,6 +58,54 @@ READ_ONLY = {"reflex_state", "reflex_wait_settled", "reflex_wait_change", "refle
 
 def _log(*parts: Any) -> None:
     print("[stormrider-mcp]", *parts, file=sys.stderr, flush=True)
+
+
+_WAY = reflex_apps.Recorder()  # the steps of this client since reflex_app 'get'
+_WAY_IDLE_S = 900.0
+_way_last = 0.0
+
+
+def _program_at(window: Any) -> tuple:
+    import reflex_tree
+    _, hwnd, title = reflex_tree._resolve_window(window if window not in (None, "", "screen") else "foreground")
+    return reflex_apps.app_of(reflex_tree._exe_name(int(hwnd or 0)), title) if hwnd else ("", "")
+
+
+def _client_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    """A tool call from an MCP client. (The built-in agent uses call_tool and keeps its own record.)"""
+    global _way_last
+    if time.time() - _way_last > _WAY_IDLE_S:
+        _WAY.start()
+    _way_last = time.time()
+    action = str(args.get("action") or "get") if name == "reflex_app" else ""
+    if action == "learned":
+        try:
+            res = _learned(args)
+        except Exception as exc:
+            res = {"ok": False, "error": str(exc)}
+        return {"content": [_text(res)], "isError": not res.get("ok")}
+    if action == "get":
+        _WAY.start()
+    res = call_tool(name, args)
+    _WAY.track(name, args, res, lambda: _program_at(args.get("window")))
+    return res
+
+
+def _learned(args: Dict[str, Any]) -> Dict[str, Any]:
+    steps, keep, task = list(_WAY.way), args.get("keep"), str(args.get("task") or "").strip()
+    listed = {"steps": [f"{i}. {s}" for i, s in enumerate(steps, 1)]}
+    if not task:
+        return {"ok": False, "error": "pass task: what this way is for", **listed}
+    if keep:
+        _WAY.way = [s for i, s in enumerate(steps, 1) if i in {int(k) for k in keep}]
+    problem = _WAY.problem() or (f"more than {reflex_apps.MAX_STEPS} steps: pass keep" if len(_WAY.way) > reflex_apps.MAX_STEPS else "")
+    if problem:
+        _WAY.way = steps
+        return {"ok": False, "error": "not learned: " + problem, **listed}
+    key, name = _WAY.apps[0]
+    res = reflex_client.app("learn", name, _WAY.wording(task)[:160], key=key, steps=_WAY.way, avoid=_WAY.dead_ends())
+    _WAY.start()
+    return res
 
 
 def _text(obj: Any) -> Dict[str, Any]:
@@ -293,7 +344,7 @@ def handle_message(msg: Dict[str, Any]) -> Dict[str, Any] | None:
     if method == "tools/call":
         name = params.get("name", "")
         args = params.get("arguments") or {}
-        return {"jsonrpc": "2.0", "id": msg_id, "result": call_tool(name, args)}
+        return {"jsonrpc": "2.0", "id": msg_id, "result": _client_call(name, args)}
 
     return {
         "jsonrpc": "2.0",

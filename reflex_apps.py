@@ -219,6 +219,12 @@ def learn(key: str, name: str, task: str, steps: List[str], avoid: Optional[List
         return True
 
 
+def knows(key: str, task: str, steps: List[str]) -> bool:
+    """This very way is already kept for such a task."""
+    return any(w["steps"] == [_clean(s, 120) for s in steps] and _like(w["task"], _clean(_private(task), 160)) >= 0.6
+               for w in load(key)["ways"])
+
+
 def did_not_work(key: str, task: str) -> None:
     """A task failed although a known way was shown for it: count it, and drop ways that fail more than they work."""
     with _LOCK:
@@ -229,6 +235,142 @@ def did_not_work(key: str, task: str) -> None:
         if hit:
             p["ways"] = [w for w in p["ways"] if w["failed"] <= w["ok"]]
             save(p)
+
+
+# elements whose names belong to the program, not to the user's content (no list entries, tabs or links)
+_PROGRAM_ROLES = {"Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit", "Slider", "Spinner", "Menu",
+                  "MenuBar"}
+
+
+def _program_name(name: str) -> bool:
+    """False for names that look like content: files, addresses, longer numbers, whole sentences."""
+    return bool(name) and len(name) <= 40 and not re.search(r"@|\\|/|\.\w{2,5}\b|\d{4,}", name)
+
+
+def redactor():
+    """Replace the Windows user name and profile path with <user> (they show up in paths, titles, account names)."""
+    pats = []
+    home = os.path.expanduser("~")
+    user = os.environ.get("USERNAME") or os.path.basename(home)
+    for v in {home, home.replace("\\", "/")}:
+        if v and len(v) > 3:
+            pats.append(re.compile(re.escape(v), re.I))
+    if user and len(user) >= 3:
+        pats.append(re.compile(r"(?<![\w])" + re.escape(user) + r"(?![\w])", re.I))
+
+    def red(text: str) -> str:
+        for p in pats:
+            text = p.sub("<user>", text)
+        return text
+    return red
+
+
+class Recorder:
+    """Writes down the way through a task from the tool calls of an agent: what was clicked, in which program, and whether
+    the result was looked at afterwards. The agent itself never supplies the steps."""
+
+    def __init__(self) -> None:
+        self.labels: Dict[str, tuple] = {}  # element id -> (role, name)
+        self.start()
+
+    def start(self) -> None:
+        if len(self.labels) > 5000:
+            self.labels.clear()
+        self.way: List[str] = []
+        self.avoid: List[str] = []
+        self.apps: List[tuple] = []
+        self.typed: List[str] = []   # taken out of the wording of the task before it is kept
+        self.proved = False          # something was read or checked after the last action
+
+    def see(self, nodes: Any) -> None:
+        self.labels.update({n["id"]: (n.get("role") or "", (n.get("name") or "").strip()) for n in nodes or []})
+
+    def step_name(self, step: Dict[str, Any]) -> Optional[str]:
+        """One action in words. Only names that belong to the program; never typed text."""
+        kind = step.get("action") or next((k for k in ("click", "double_click", "right_click", "type", "hotkey", "scroll")
+                                           if k in step), "click" if step.get("id") or step.get("target") else "")
+        red = redactor()
+
+        def what(ref: Any) -> str:
+            ref = str(ref or "").strip().lstrip("#")
+            role, label = self.labels.get(ref, ("", ""))
+            if not label:  # named by its text: take the element with that name
+                role, label = next(((r, n) for r, n in self.labels.values() if n and n.lower() == ref.lower()
+                                    and r in _PROGRAM_ROLES), ("", ""))
+            return f" {role} '{red(label)}'" if role in _PROGRAM_ROLES and _program_name(label) else " (content)"
+        if kind in ("click", "double_click", "right_click"):
+            return kind.replace("_", " ") + what(step.get("id") or step.get("target") or step.get(kind))
+        if kind == "type":
+            into = what(step["id"]) if step.get("id") else ""
+            return "type <text>" + (f" into{into}" if into and "(content)" not in into else "") + \
+                (" + Enter" if str(step.get("text") or step.get("type") or "").endswith("\n") else "")
+        if kind == "hotkey":
+            return f"press {str(step.get('keys') or step.get('hotkey') or '')[:30]}"
+        if kind == "launch":
+            return f"launch '{str(step.get('app') or '')[:40]}'"
+        if kind in ("path", "drag"):
+            return "draw" if kind == "path" else "drag"
+        return None  # scrolling, waiting, focusing, reading: not part of the way
+
+    def track(self, name: str, args: Dict[str, Any], res: Dict[str, Any], app_now) -> None:
+        """One tool call. Must never disturb the task itself."""
+        try:
+            if name in ("reflex_read", "reflex_check", "reflex_look"):
+                if not res.get("isError"):
+                    self.proved = name != "reflex_check" or json.loads(res["content"][0]["text"]).get("answer") is True
+                return
+            if name == "reflex_tree" and not res.get("isError"):
+                self.see(json.loads(res["content"][0]["text"]).get("nodes"))
+            if name not in ("reflex_act", "reflex_do"):
+                return
+            data = json.loads(res["content"][0]["text"])
+            steps = [args] if name == "reflex_act" else [s for s in args.get("steps") or [] if isinstance(s, dict)]
+            states = [data] if name == "reflex_act" else (data.get("steps") or [])
+            for step, st in zip(steps, states):
+                found = st.get("found") or {}
+                if found.get("name"):  # clicked by its label: the hub says which element that was
+                    self.labels[str(step.get("target") or step.get(step.get("action") or "click") or "").strip().lstrip("#")] = (
+                        found.get("role") or "", found["name"])
+                text = self.step_name(step)
+                typed = str(step.get("text") or step.get("type") or "").strip()
+                if len(typed) >= 2:
+                    self.typed.append(typed)
+                if st.get("ok"):
+                    if "check" in step or "read" in step:
+                        self.proved = True
+                    elif text:
+                        self.proved = False
+                        self.way.append(text)
+                elif text and "(content)" not in text and st.get("blocked") not in (
+                        "paused_by_user", "stopped", "stale_target", "needs_confirmation"):
+                    self.avoid.append(text)
+            app = app_now()
+            if app[0] and app not in self.apps:
+                self.apps.append(app)
+        except Exception:
+            pass
+
+    def problem(self) -> str:
+        """Why this way cannot be kept; '' if it can."""
+        if len(self.way) < 2:
+            return "fewer than two steps were recorded"
+        if not self.proved:
+            return "the result was not checked after the last action: read or check it first"
+        if len(self.apps) != 1:
+            return "the steps went through several programs" if self.apps else "the program is unknown"
+        if self.apps[0][0] in BROWSERS:
+            return "nothing is learned in browsers"
+        if sum("(content)" in s for s in self.way) > 1:
+            return "too many steps depend on content (list entries, texts, positions) instead of buttons and menus"
+        return ""
+
+    def dead_ends(self) -> List[str]:
+        return [a for a in dict.fromkeys(self.avoid) if a not in self.way]
+
+    def wording(self, task: str) -> str:
+        for typed in sorted(self.typed, key=len, reverse=True):
+            task = re.sub(re.escape(typed), "\u2026", task, flags=re.I)
+        return redactor()(task)
 
 
 def brief(key: str, task: str = "", limit: int = BRIEF_CHARS) -> str:

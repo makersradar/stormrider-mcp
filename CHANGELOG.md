@@ -10,6 +10,9 @@
   - Kept: names of buttons, menus and fields, shortcuts, and the wording of your task without the typed text, addresses
     and long numbers. Not kept: typed text, list entries, page content. Nothing is learned in browsers.
   - Only you can teach it: the agent may remember something only if you asked for it, other MCP clients need your Yes.
+  - Other agents learn too: over MCP, `reflex_app action="learned"` keeps the way a client just went. The steps are recorded
+    by Stormrider, the client only names the task. A new way is shown to you for a Yes, a known one just counts up. So a
+    strong model can find out a difficult way once, and a small, fast one can follow it later.
   - `stormrider apps` lists, shows, teaches, forgets, exports and imports profiles. New MCP tool `reflex_app`.
 - **The widget moved into the taskbar**, next to the clock, and always shows what Stormrider is doing: ready, listening,
   understanding, thinking, working, speaking, paused, stopped. A click opens a panel with the task, the answer and
