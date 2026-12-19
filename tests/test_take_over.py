@@ -181,3 +181,18 @@ def test_key_is_normal_again_when_voice_is_gone():
             break
         time.sleep(0.05)
     assert h.talk_key == 0
+
+
+@win
+def test_numpad_zero_works_with_and_without_num_lock(monkeypatch):
+    h, m = _talking_hub(reflex_safety.TALK_KEYS["num0"], monkeypatch)
+
+    def press(vk, scan, flags, down):
+        i = reflex_safety.KBDLLHOOKSTRUCT(vkCode=vk, scanCode=scan, flags=flags)
+        return m._on_kbd(0, 0x0100 if down else 0x0101, ctypes.addressof(i))
+    for vk in (0x60, 0x2D):  # Num Lock on / off
+        assert press(vk, 0x52, 0, True) == 1 and h.talk_signal.held
+        assert press(vk, 0x52, 0x80, False) == 1 and not h.talk_signal.held
+    assert h.mode == "running"
+    assert press(0x2D, 0x52, 1, True) == 0 and not h.talk_signal.held  # the real Insert key
+    assert press(0x30, 0x0B, 0, True) == 0 and not h.talk_signal.held  # the 0 in the number row

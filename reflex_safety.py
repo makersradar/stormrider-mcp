@@ -34,10 +34,16 @@ VK_ESCAPE = 0x1B
 DOUBLE_ESC_WINDOW_S = 0.5
 # keys `stormrider voice --key` offers for push-to-talk (name -> virtual key)
 TALK_KEYS = {**{f"f{i}": 0x6F + i for i in range(1, 13)}, "rctrl": 0xA3, "ralt": 0xA5, "capslock": 0x14,
-             "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D, "middle": 0x04, "mouse4": 0x05, "mouse5": 0x06}
+             "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D, "num0": 0x60, "middle": 0x04, "mouse4": 0x05, "mouse5": 0x06}
 TALK_SHARED = {0xA5}  # still reaches other programs: right Alt is AltGr (@, {, } on many keyboards)
 TALK_EVENT = "Local\\stormrider-mcp-talk"  # set while the push-to-talk key is held (voice mode reads it)
 _MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt, Win
+
+
+def key_vk(vk: int, scan: int, flags: int) -> int:
+    """Numpad 0 is the same key with Num Lock off, where Windows reports it as Insert (the real Insert key is
+    'extended', flag 1)."""
+    return 0x60 if vk == 0x2D and scan == 0x52 and not flags & 1 else vk
 
 
 def mouse_vk(message: int, data: int) -> tuple:
@@ -226,7 +232,7 @@ class InputMonitor:
             if nCode >= 0:
                 info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 pressed = wParam in (WM_KEYDOWN, WM_SYSKEYDOWN)
-                if not (info.flags & LLKHF_INJECTED) and self._talk(info.vkCode, pressed):
+                if not (info.flags & LLKHF_INJECTED) and self._talk(key_vk(info.vkCode, info.scanCode, info.flags), pressed):
                     return 1
                 if pressed and not (info.flags & LLKHF_INJECTED):
                     if not info.vkCode or info.vkCode != getattr(self.hub, "talk_key", 0):
