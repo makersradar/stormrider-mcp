@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 DEFAULT_PORT = int(os.environ.get("REFLEX_HUB_PORT", "8765"))
 
 
@@ -219,6 +219,11 @@ def control(action: str, port: Optional[int] = None, source: str = "agent", wait
     """source='user' only for things the user triggers directly (widget, /reflex command, CLI)."""
     return _json("POST", "/control", body={"action": action, "source": source, "wait_ms": int(wait_ms or 0)},
                  port=ensure_hub(port), timeout=3.0 + int(wait_ms or 0) / 1000.0)
+
+
+def set_talk_key(vk: int, port: Optional[int] = None) -> Dict[str, Any]:
+    """Voice mode: holding this key is talking to the agent, so it does not pause it. 0 = none."""
+    return _json("POST", "/talk_key", body={"vk": int(vk)}, port=ensure_hub(port), timeout=3.0)
 
 
 def shutdown(port: Optional[int] = None) -> Dict[str, Any]:

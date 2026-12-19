@@ -53,7 +53,7 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "Results must come from the screen: read them with reflex_read or reflex_check before you answer, never "
     "compute or guess them yourself. Keep going until the "
     "task is done, then answer with ONE short sentence in the user's language saying what you did or found; "
-    "it will be read aloud. If you cannot do it safely, say so briefly."
+    "it will be read aloud, so no Markdown and no web addresses. If you cannot do it safely, say so briefly."
 )
 
 
@@ -197,6 +197,28 @@ class Agent:
         self.on_event("input", {"text": text})
         return text
 
+    # ---------------------------------------------------------------- taking over from the user
+    def _take_over(self) -> None:
+        """The user just gave a task, so their earlier mouse/keyboard use must not cost the first action and two
+        model steps. Same rule as reflex_control: the hub resumes only once they have been idle for 1.5 s, and never
+        after Esc Esc. Runs beside the model's first step."""
+        self._resume = None
+        if self.background or _hub_mode() != "paused_by_user":
+            return
+
+        def resume():
+            try:
+                reflex_client.control("resume", wait_ms=10000)
+            except Exception:
+                pass  # the first action then reports paused_by_user as usual
+        self._resume = threading.Thread(target=resume, name="stormrider-resume", daemon=True)
+        self._resume.start()
+
+    def _wait_take_over(self) -> None:
+        if getattr(self, "_resume", None) is not None:
+            self._resume.join(12)
+            self._resume = None
+
     def run(self, task: str) -> Dict[str, Any]:
         reflex_client.ensure_hub()
         self._cancel.clear()
@@ -206,9 +228,11 @@ class Agent:
         self._touched: List[str] = []   # windows this run has worked with (typing is only allowed there)
         self._task = task
         self._after_win_key, self._launch_hwnd = False, None
+        self._take_over()
         if self.instant is not None:
             inst = self.instant.match(task, reflex_instant.foreground_exe(), reflex_instant.pointer())
             if inst is not None:
+                self._wait_take_over()
                 return self._run_instant(task, inst, t0)
         first = task
         elems = self._element_list() if self.elements else ""
@@ -261,6 +285,8 @@ class Agent:
                                     "I stopped without a result.", steps, t0)
             for call in out["tool_calls"]:
                 name, args = call["name"], call["arguments"] if isinstance(call["arguments"], dict) else {}
+                if name in ("reflex_act", "reflex_do"):
+                    self._wait_take_over()
                 if _hub_mode() == "stopped":
                     return self._finish(task, False, "Stopped by the user (Esc Esc).", steps, t0)
                 done = self._cancelled(task, steps, t0)

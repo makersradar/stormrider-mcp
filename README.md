@@ -24,6 +24,7 @@ model involved.</sub></p>
 
 | Date | |
 |---|---|
+| 2026-12-19 | **0.6.0** — **Keep talking while it works**: correct it, add a task or say "stop". Natural **local voice without a GPU** (ZONOS3), Ollama starts and stops with the hub, web pages and UI-tree hits are handled faster, and important fixes for pausing and Esc Esc. |
 | 2026-12-16 | **0.5.0** — **Instant commands** without a model ("scroll down", "nächster Tab", "öffne den Rechner"), the agent acts on **numbered UI elements**, **background mode** (works while you keep using your mouse), eco profile for PCs without a GPU, tests + CI. |
 | 2026-12-16 | **0.4.0** — `reflex_do` plans in one call, built-in agent with any model (OpenRouter, OpenAI, Gemini, Anthropic, Ollama), push-to-talk voice mode, MCP Registry. |
 | 2026-12-15 | **0.3.1 / 0.3.0** — first public release: local vision layer, 120 Hz mouse motor, safety layer, PyPI. |
@@ -124,9 +125,9 @@ loaded, 75.6 % instead of 78.9 % accuracy). Without any GPU the 2B model takes *
 ## Talk to your PC: built-in agent + voice mode (work in progress)
 
 > **WIP:** the built-in agent and voice mode are new in 0.4.0 and still work in progress.
-> Commands, defaults and flags may still change. Tested so far: local Ollama models on Windows Calculator tasks and
-> voice from synthetic speech; real-microphone push-to-talk and cloud models still need wider testing. Feedback
-> welcome in [issue #4](https://github.com/makersradar/stormrider-mcp/issues/4).
+> Commands, defaults and flags may still change. Tested so far: local Ollama models on Windows Calculator tasks, and
+> push-to-talk in German with a real microphone and a cloud model (mail, web search) on one PC. Other PCs,
+> microphones and languages need testers. Feedback welcome in [issue #4](https://github.com/makersradar/stormrider-mcp/issues/4).
 
 No MCP client needed: Stormrider can bring its own agent, with the model of your choice.
 
@@ -206,6 +207,9 @@ use a local model (`ollama:…`) for those tasks.
   speak. Speech recognition runs locally with faster-whisper (`large-v3-turbo` on an NVIDIA GPU, `small` on CPU) and the
   answer is read aloud with the Windows voice (`--no-speak` to turn that off). Your audio never leaves the PC; the
   transcribed text goes to the model you chose.
+- **Keep talking while it works.** Hold the key and correct it ("use Firefox, not Edge") or add a task: it reaches the
+  running task before its next step. A short "stop" cancels the task; Esc Esc stays the hard stop. The push-to-talk key
+  does not pause the agent, any other key or the mouse does.
 - **Light on your PC.** Speech recognition only computes while you speak; between commands it just sits in memory.
   Measured on a 4-second command (`--whisper auto` picks the model):
 

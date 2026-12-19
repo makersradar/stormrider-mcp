@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (on `main` since 2026-12-16)
+## 0.6.0 — 2026-12-19
+- **Safety fix:** Esc Esc pressed while the agent was waiting for you to finish (`reflex_control resume wait_ms`) was
+  lifted when that wait ended. The stop now always wins, and only you can lift it.
+- Voice: the push-to-talk key no longer counts as "the user is working", so speaking does not pause the agent (any other
+  key and the mouse still do; Esc can never be that key).
+- Agent: a new task takes over by itself once you have been idle for 1.5 s. Before, mouse or keyboard use between two
+  tasks made the first action fail with `paused_by_user` and cost two extra model steps.
+- Voice: answers are read aloud without Markdown marks and link addresses.
 - Find: when several UI elements share a name (Paint: the group "Pinsel", its caption and the brush tool), the UI-tree
   layer picks the one you can operate, and the act goes to exactly that element's id.
 - Foreground clicks on items UI Automation can only "select" (radio buttons, list/tab/tree items) use a real click:

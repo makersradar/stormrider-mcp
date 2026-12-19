@@ -32,6 +32,9 @@ LLKHF_INJECTED = 0x10
 LLMHF_INJECTED = 0x01
 VK_ESCAPE = 0x1B
 DOUBLE_ESC_WINDOW_S = 0.5
+# keys `stormrider voice --key` offers for push-to-talk (name -> virtual key)
+TALK_KEYS = {**{f"f{i}": 0x6F + i for i in range(1, 13)}, "rctrl": 0xA3, "ralt": 0xA5, "capslock": 0x14,
+             "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D}
 
 # Risky target labels (DE + EN) that require a confirmation in the widget.
 RISKY_RE = re.compile(
@@ -46,6 +49,8 @@ def is_risky(label: str = "", flag: bool = False) -> bool:
 
 
 if IS_WINDOWS:
+    import ctypes.wintypes
+
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
@@ -165,7 +170,8 @@ class InputMonitor:
             if nCode >= 0 and wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
                 info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if not (info.flags & LLKHF_INJECTED):
-                    self.hub.note_user_input()
+                    if not info.vkCode or info.vkCode != getattr(self.hub, "talk_key", 0):
+                        self.hub.note_user_input()
                     if info.vkCode == VK_ESCAPE:
                         now = time.time()
                         if now - self._last_esc <= DOUBLE_ESC_WINDOW_S:

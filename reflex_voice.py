@@ -27,9 +27,9 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+from reflex_safety import TALK_KEYS as KEYS
+
 SAMPLE_RATE = 16000
-KEYS = {**{f"f{i}": 0x6F + i for i in range(1, 13)}, "rctrl": 0xA3, "ralt": 0xA5, "capslock": 0x14,
-        "scrolllock": 0x91, "pause": 0x13, "insert": 0x2D}
 
 
 # ------------------------------------------------------------------ speech to text
@@ -242,6 +242,14 @@ def record_while_held(vk: int, max_s: float = 60.0, device: Optional[int] = None
     return audio
 
 
+def spoken(text: str) -> str:
+    """The answer as it should be read aloud: no Markdown marks, no link addresses."""
+    text = re.sub(r"\[([^\]]+)\]\((?:https?://)?[^)\s]*\)", r"\1", text or "")
+    text = re.sub(r"https?://(?:www\.)?([^\s/)]+)\S*", r"\1", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}|[-*])\s+", "", text)
+    return re.sub(r"\*\*|__|`", "", text).strip()
+
+
 _CANCEL = re.compile(r"^\W*(stopp?|halt|abbrechen|abbruch|brich (das )?ab|cancel|stop it|never ?mind|vergiss es)\W*$", re.I)
 
 
@@ -376,8 +384,9 @@ def run(argv: Optional[List[str]] = None) -> int:
     def speak(res: Dict[str, Any]) -> None:
         if res.get("instant") and res.get("ok") and res["instant"] != "launch":
             return  # scrolled / pressed / typed: you see it happen, no need to hear it
-        if speaker.say(res["text"]) is False and fallback is not None:
-            fallback.say(res["text"])  # local voice failed -> Windows voice
+        text = spoken(res["text"])
+        if speaker.say(text) is False and fallback is not None:
+            fallback.say(text)  # local voice failed -> Windows voice
 
     def report(res: Dict[str, Any]) -> None:
         how = "instant" if res.get("instant") else f"{res['steps']} steps"
@@ -385,6 +394,14 @@ def run(argv: Optional[List[str]] = None) -> int:
         speak(res)
 
     runner = TaskRunner(agent, report)
+
+    def talk_key(code: int) -> None:
+        try:
+            reflex_client.set_talk_key(code)
+        except Exception:  # an older hub: the key then pauses the agent for a moment, as before
+            pass
+
+    talk_key(vk)
     try:
         while True:
             while not key_down(vk):
@@ -404,6 +421,8 @@ def run(argv: Optional[List[str]] = None) -> int:
         print("\n[voice] bye")
     finally:
         runner.close()
+        if not started_hub:
+            talk_key(0)
         if local_voice:
             speaker.close()
         if started_hub:

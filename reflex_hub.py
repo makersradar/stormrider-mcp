@@ -80,6 +80,7 @@ class Hub:
         self.events = deque(maxlen=80)
         self.mode = "running"            # running | paused_by_user | stopped
         self.last_user_input = 0.0
+        self.talk_key = 0                # push-to-talk key of voice mode (does not count as user input)
         self.confirms = {}
         self._confirm_seq = 0
         self.widget_rect = None          # [x, y, w, h] physical px
@@ -149,10 +150,22 @@ class Hub:
                 with self.lock:
                     mode = self.mode
             with self.lock:
+                if self.mode == "stopped" and source != "user":  # Esc Esc while we waited: the stop wins
+                    return {"ok": False, "mode": "stopped", "error": "the user stopped the agent (kill switch) while "
+                            "waiting - only the user can resume. Do not retry; tell the user and wait."}
                 self.mode = "running"
             self.event("safety", f"resumed ({source})")
             return {"ok": True, "mode": "running"}
         return {"ok": False, "error": f"unknown action {action!r}"}
+
+    def set_talk_key(self, vk: int) -> dict:
+        """Voice mode's push-to-talk key: holding it is talking to the agent, not working at the PC, so it does not
+        pause the agent. Only keys from the push-to-talk list (never Esc); 0 = none."""
+        from reflex_safety import TALK_KEYS
+        if vk and vk not in TALK_KEYS.values():
+            return {"ok": False, "error": "not a push-to-talk key"}
+        self.talk_key = int(vk)
+        return {"ok": True}
 
     def note_user_input(self) -> None:
         """Called by the low-level input hooks on REAL (non-injected) input."""
@@ -940,6 +953,8 @@ def make_handler(hub: Hub):
                 return self._json(hub.control(str(body.get("action") or ""),
                                               source=str(body.get("source") or "agent"),
                                               wait_ms=int(body.get("wait_ms") or 0)))
+            if u.path == "/talk_key":
+                return self._json(hub.set_talk_key(int(body.get("vk") or 0)))
             if u.path == "/confirm":
                 ok = hub.answer_confirm(str(body.get("id") or ""), bool(body.get("allow")))
                 return self._json({"ok": ok})
