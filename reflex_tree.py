@@ -16,7 +16,9 @@ before falling back to synthetic clicks at the bbox centre.
 
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -57,6 +59,44 @@ def _bbox(ctrl):
         return None
 
 
+def norm_title(title: str) -> str:
+    """Lower case, without invisible characters (Edge writes "Microsoft\u200b Edge"), every dash as '-'."""
+    t = "".join(c for c in (title or "") if unicodedata.category(c) != "Cf")
+    return " ".join(re.sub(r"[\u2010-\u2015\u2212]", "-", t).lower().split())
+
+
+def title_rank(needle: str, title: str) -> Optional[int]:
+    """0 = exact title, 1 = the title ends with the app name, 2 = contained, None = no match. needle: norm_title()"""
+    t = norm_title(title)
+    if not needle or needle not in t:
+        return None
+    return 0 if t == needle else 1 if t.endswith("- " + needle) else 2
+
+
+def is_program(needle: str, exe: str) -> bool:
+    """'Edge', 'msedge' or 'msedge.exe' name the program msedge.exe; parts of a name do not."""
+    n, e = (x[:-4] if x.endswith(".exe") else x for x in (needle.replace(" ", ""), (exe or "").lower()))
+    return len(n) >= 3 and e in (n, "ms" + n)
+
+
+def _exe_name(hwnd: int) -> str:
+    """File name of the program a window belongs to, '' if unknown."""
+    import ctypes
+    from ctypes import wintypes
+    k32, pid = ctypes.windll.kernel32, wintypes.DWORD(0)
+    ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    k32.OpenProcess.restype = ctypes.c_void_p
+    handle = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        ok = k32.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, buf, ctypes.byref(size))
+        return buf.value.rsplit("\\", 1)[-1] if ok else ""
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(handle))
+
+
 def _resolve_window(window: Any):
     """Return (root_control, hwnd, title) for 'foreground' or an hwnd."""
     import ctypes
@@ -85,12 +125,12 @@ def _resolve_window(window: Any):
         hwnd = None
     if hwnd is None:
         # title substring, e.g. "Paint" / "*Paint*" -> first visible top-level window whose name contains it
-        needle = str(window).strip().strip("*").lower()
+        needle = norm_title(str(window).strip().strip("*"))
         try:
             import ctypes
             from ctypes import wintypes
 
-            found = []
+            found, others = [], []
             u32 = ctypes.windll.user32
 
             @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
@@ -103,18 +143,20 @@ def _resolve_window(window: Any):
                     return True
                 buf = ctypes.create_unicode_buffer(512)
                 u32.GetWindowTextW(h, buf, 512)
-                t = buf.value.lower()
-                if needle and needle in t:
-                    # rank: exact title > title ends with " - needle" (app suffix) > other; z-order breaks ties
-                    rank = 0 if t == needle else 1 if t.endswith("- " + needle) else 2
+                rank = title_rank(needle, buf.value)
+                if rank is not None:  # exact title > title ends with the app name > other; z-order breaks ties
                     found.append((rank, len(found), int(h), buf.value))
+                elif buf.value.strip():
+                    others.append(int(h))
                 return True
 
             u32.EnumWindows(_cb, 0)  # top-most first, so len(found) keeps z-order
             if found:
                 hwnd = min(found)[2]
-            else:
-                return None, None, ""
+            else:  # no title says so: a window of the program with that name ("Edge" -> msedge.exe)
+                hwnd = next((h for h in others if is_program(needle, _exe_name(h))), None)
+                if hwnd is None:
+                    return None, None, ""
         except Exception:
             return None, None, ""
     root = auto.ControlFromHandle(hwnd)

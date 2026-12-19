@@ -66,7 +66,17 @@ CLICKS = ("click", "double_click", "right_click")
 _ELEMENT_ID = re.compile(r"^#?e\d+$")
 
 
+def _with_action(body: Dict[str, Any]) -> Dict[str, Any]:
+    """Models often leave out action when they name what to click. Only then it is a click; anything else that
+    comes along (text, keys, points ...) could mean another action, so that stays an error."""
+    if not body.get("action") and (body.get("target") or body.get("id")) and not (
+            set(body) - {"action", "target", "id", "window", "min_conf", "risky", "background", "wait", "settle_ms"}):
+        return dict(body, action="click")
+    return body
+
+
 def _step_to_act(step: Dict[str, Any], window: str, min_conf: Any, background: Any = None) -> Dict[str, Any]:
+    step = _with_action(step)
     if "action" in step:
         body = dict(step)
     elif any(k in step for k in CLICKS):
@@ -204,7 +214,7 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
 
         if name == "reflex_act":
-            res = reflex_client.act({k: v for k, v in (args or {}).items() if v is not None})
+            res = reflex_client.act(_with_action({k: v for k, v in (args or {}).items() if v is not None}))
             return {"content": [_text(res)], "isError": not bool(res.get("ok", False))}
 
         if name == "reflex_tree":

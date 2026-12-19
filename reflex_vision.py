@@ -398,13 +398,13 @@ def engine(name: str):
 
 
 def status() -> Dict[str, Any]:
+    """What is loaded right now. Never loads a model itself: asking for the status must cost nothing."""
     out = {}
     for n in ("ocr", "det", "vlm"):
-        e = engine(n)
-        out[n] = "ok" if e else f"unavailable: {_ENGINES.get(n)}"
-    det = engine("det")
-    if det:
-        out["det_provider"] = det.provider
+        e = _ENGINES.get(n)
+        out[n] = "not loaded (loads on first use)" if e is None else f"unavailable: {e}" if isinstance(e, Exception) else "ok"
+        if n == "det" and out[n] == "ok":
+            out["det_provider"] = e.provider
     out["vlm_model"] = VLM_MODEL
     out["profile"] = PROFILE
     return out

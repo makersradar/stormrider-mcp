@@ -9,6 +9,11 @@
 - Agent: gets the text of `reflex_read` without the box of every line, so long pages are no longer cut off early.
 - Note: a page's own text can contain text that is invisible on screen (white on white, opacity 0). It is untrusted
   data like everything else read from the screen.
+- Windows are found despite invisible characters and different dashes in their title (Edge), and by program name
+  ("Edge", "firefox.exe") when no title matches.
+- `reflex_act` with only a `target` or `id` and no `action` is a click. With text, keys or points it stays an error.
+- `GET /vision` reports what is loaded and no longer loads models itself.
+- Agent and voice mode print how long each step took.
 
 ## 0.6.0 — 2026-12-19
 - **Safety fix:** Esc Esc pressed while the agent was waiting for you to finish (`reflex_control resume wait_ms`) was

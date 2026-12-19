@@ -21,6 +21,7 @@ import reflex_client
 import reflex_instant
 import reflex_mcp
 import reflex_schemas
+import reflex_tree
 from reflex_llm import LLM, LLMError
 
 EXCLUDED_TOOLS = {"reflex_camera", "reflex_look"}
@@ -302,6 +303,7 @@ class Agent:
                 done = self._cancelled(task, steps, t0)
                 if done:
                     return done
+                t_step = time.time()
                 if name not in self.allowed:
                     res = {"content": [{"type": "text", "text": json.dumps({"error": f"tool {name} not available"})}],
                            "isError": True}
@@ -325,7 +327,8 @@ class Agent:
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
                 text = _result_text(res, name)
-                self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text})
+                self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text,
+                                         "ms": round((time.time() - t_step) * 1000)})
                 if self.elements and name in ("reflex_act", "reflex_do"):
                     elems = self._element_list()
                     if elems:
@@ -357,15 +360,15 @@ class Agent:
     def _window_allowed(self, title: str, hwnd: int) -> bool:
         """The window the task is about: one this agent opened or worked in, or one the task/conversation names.
         The same rule as for typing - the agent reads element lists only from those windows (privacy)."""
-        low = (title or "").strip().lower()
+        low = reflex_tree.norm_title(title)
         if hwnd and hwnd in self._opened:
             return True
         if not low:
             return False
-        said = " ".join([self._task] + [m["content"] for m in self.history if m.get("role") == "user"]).lower()
+        said = reflex_tree.norm_title(" ".join([self._task] + [m["content"] for m in self.history if m.get("role") == "user"]))
         return (any(t and (t in low or low in t) for t in self._touched)
                 or (len(low) >= 3 and low in said)
-                or any(re.search(r"\b" + re.escape(w) + r"\b", said) for w in _app_words(title)))
+                or any(re.search(r"\b" + re.escape(w) + r"\b", said) for w in _app_words(low)))
 
     def _element_list(self) -> str:
         """Compact numbered elements of the foreground window, if the task is about it; '' otherwise or unchanged."""
@@ -474,7 +477,7 @@ class Agent:
         opened = [(data.get("window") or {}).get("after")] if (data.get("window") or {}).get("new_window") else []
         opened += [st.get("new_window") for st in data.get("steps") or [] if isinstance(st, dict) and st.get("new_window")]
         for title in opened:
-            t = str(title or "").strip().lower()
+            t = reflex_tree.norm_title(str(title or ""))
             if t and t not in self._touched:
                 self._touched.append(t)
 
@@ -548,8 +551,12 @@ def print_events(kind: str, data: Dict[str, Any]) -> None:
         print(f"  → {data['name']} {args[:160]}", flush=True)
     elif kind == "input":
         print(f"  + you meanwhile: {data['text']}", flush=True)
-    elif kind == "result" and data["error"]:
-        print(f"    ✗ {data['text'][:200]}", flush=True)
+    elif kind == "result":
+        took = f"{data['ms'] / 1000:.1f} s" if data.get("ms") is not None else ""
+        if data["error"]:
+            print(f"    ✗ {took + '  ' if took else ''}{data['text'][:200]}", flush=True)
+        elif took:
+            print(f"    ✓ {took}", flush=True)
 
 
 def run(argv: Optional[List[str]] = None) -> int:
