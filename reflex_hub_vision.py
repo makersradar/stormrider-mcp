@@ -368,6 +368,8 @@ class HubVision:
              source: str = "auto") -> Dict[str, Any]:
         """source: auto = the page's own text if the window shows a page/document, else OCR; ocr = always OCR."""
         t0 = time.perf_counter()
+        if region and len(region) == 4 and max(region[2], region[3]) <= 1:
+            region = None  # models mean "the whole window" with [0, 0, 1, 1]; a single pixel has no text
         where = self._locate(window, region)
         if where[3]:
             return where[3]

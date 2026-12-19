@@ -110,3 +110,27 @@ def test_speech_keeps_order_does_not_block_and_can_be_dropped():
     go.set()
     s.wait()
     assert said == ["a", "b", "c"]
+
+
+def test_numbers_in_element_names_count_but_ids_do_not(agent, monkeypatch):
+    monkeypatch.setattr(agent, "elements", True)
+    monkeypatch.setattr(agent, "_element_list", lambda: 'Elements of "Markt 999":\ne610 ListItem "Corsair DDR5 5600"')
+    agent.llm = LLM(call("reflex_act", action="click", target="x"), call("say", text="Corsair mit 5600."),
+                    call("say", text="Es sind 610."), answer("Fertig."), answer("Fertig."))
+    agent.run("Was steht da?")
+    assert agent.said == ["Corsair mit 5600."]
+
+
+def test_numbers_from_the_tree_count():
+    res = {"content": [{"type": "text", "text": json.dumps(
+        {"nodes": [{"id": "e777", "name": "Preis 245 €", "value": "6000", "bbox": [888, 1, 2, 3]}]})}]}
+    assert ra.Agent._numbers_read("reflex_tree", res, "") == {"245", "6000"}
+
+
+def test_one_pixel_region_means_the_whole_window():
+    import reflex_hub_vision as hv
+    v, seen = hv.HubVision.__new__(hv.HubVision), []
+    v._locate = lambda window, region: seen.append(region) or (None, "", 0, {"ok": False})
+    v.read("YouTube", [0, 0, 1, 1])
+    v.read("YouTube", [10, 20, 300, 200])
+    assert seen == [None, [10, 20, 300, 200]]

@@ -7,7 +7,7 @@
   reader view in Firefox). Right Ctrl shortcuts therefore need the left Ctrl key meanwhile.
 - **Tasks with several parts** ("read me my mail, then search for RAM"): fixed a loop. The check that numbers in an answer
   come from the screen only looked at the current screen, so the agent was sent back for what it had read two pages
-  earlier. Everything read during the conversation counts now, and an unconfirmed answer is given with a hint instead
+  earlier. Everything read during the conversation (also names in element lists) counts now, and an unconfirmed answer is given with a hint instead
   of being replaced by "I could not confirm the result".
 - Agent: a scratchpad (`note`) for names, prices, dates. It is kept for the next task, also after a task that failed.
 - Agent: tells the result of each part on the way (`say`) and goes on working while it is read aloud; questions asked

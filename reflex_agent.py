@@ -61,7 +61,7 @@ SYSTEM = reflex_mcp.INSTRUCTIONS + (
     "Results must come from the screen: read them with reflex_read or reflex_check before you answer, never "
     "compute or guess them yourself. Keep going until the "
     "task is done, then answer in the user's language with ONE short sentence saying what you did or found, "
-    "without repeating what you told with say. Asked to read something out, give its actual content, not only that you "
+    "without repeating what you told with say (if that was everything, just say that you are done). Asked to read something out, give its actual content, not only that you "
     "found it. Everything is read aloud, so no Markdown and no web addresses. If you cannot do it safely, say so briefly."
 )
 
@@ -86,6 +86,11 @@ def agent_tools() -> List[Dict[str, Any]]:
 def _numbers(text: str) -> set:
     """Digit strings of the numbers in a text, also of groups written with spaces (1 081)."""
     return {re.sub(r"\D", "", m.group(0)) for rx in (_NUMBER, r"\d[\d.,'\u202f\u00a0 ]*\d") for m in re.finditer(rx, text or "")}
+
+
+def _listed_numbers(elements: str) -> set:
+    """Numbers in the names and values of an element list, not in its ids."""
+    return _numbers("\n".join(re.sub(r"^e\d+ ", "", row) for row in elements.split("\n")[1:]))
 
 
 def _is_german(text: str) -> bool:
@@ -280,6 +285,7 @@ class Agent:
         first = task
         elems = self._element_list() if self.elements else ""
         if elems:
+            self._read_numbers |= _listed_numbers(elems)
             first += "\n\n" + elems
         msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM}, *self.history[-12:],
                                       {"role": "user", "content": first}]
@@ -363,13 +369,14 @@ class Agent:
                     elif name in ("reflex_read", "reflex_check", "reflex_tree") and not res.get("isError"):
                         verified = True
                 text = _result_text(res, name)
-                if name in ("reflex_read", "reflex_do") and not res.get("isError"):
-                    self._read_numbers |= _numbers(text if name == "reflex_read" else self._plan_reads(text))
+                if not res.get("isError"):
+                    self._read_numbers |= self._numbers_read(name, res, text)
                 self.on_event("result", {"name": name, "error": bool(res.get("isError")), "text": text,
                                          "ms": round((time.time() - t_step) * 1000)})
                 if self.elements and name in ("reflex_act", "reflex_do"):
                     elems = self._element_list()
                     if elems:
+                        self._read_numbers |= _listed_numbers(elems)
                         text += "\n\n" + elems
                 msgs.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": text})
         return self._finish(task, False, f"Stopped after {self.max_steps} steps without finishing.", steps, t0)
@@ -399,12 +406,19 @@ class Agent:
         return reply(told=True)
 
     @staticmethod
-    def _plan_reads(text: str) -> str:
-        """Only what the read steps of a reflex_do returned (not its ids, boxes and times)."""
+    def _numbers_read(name: str, res: Dict[str, Any], text: str) -> set:
+        """Numbers a tool result shows from the screen: texts and names, never its ids, boxes and times."""
+        if name == "reflex_read":
+            return _numbers(text)
         try:
-            return "\n".join(str(st["text"]) for st in json.loads(text).get("steps") or [] if st.get("text"))
+            data = json.loads("\n".join(b.get("text", "") for b in res.get("content") or [] if b.get("type") == "text"))
+            if name == "reflex_do":
+                return _numbers("\n".join(str(st["text"]) for st in data.get("steps") or [] if st.get("text")))
+            if name == "reflex_tree":
+                return _numbers("\n".join(f'{n.get("name") or ""}\n{n.get("value") or ""}' for n in data.get("nodes") or []))
         except Exception:
-            return ""
+            pass
+        return set()
 
     # ---------------------------------------------------------------- instant commands (no model)
     def _run_instant(self, task: str, inst: "reflex_instant.Instant", t0: float) -> Dict[str, Any]:
